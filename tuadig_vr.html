@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>TUADIG VR-Презентація: Сучасні симуляційні технології</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #030712;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .font-mono-hud {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Головне 3D-полотно VR-простору */
+        #vr-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* Ефект лінз та віньєтування VR-шолома */
+        #vr-visor-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(2, 6, 23, 0.58) 88%, rgba(2, 6, 23, 0.92) 100%);
+            box-shadow: inset 0 0 85px rgba(14, 165, 233, 0.16);
+            transition: opacity 0.35s ease;
+        }
+
+        .vr-scanlines::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(
+                to bottom,
+                rgba(56, 189, 248, 0.025) 0px,
+                rgba(56, 189, 248, 0.025) 1px,
+                transparent 1px,
+                transparent 4px
+            );
+            pointer-events: none;
+        }
+
+        body.visor-minimal #vr-visor-overlay,
+        body.visor-minimal .hud-corner {
+            opacity: 0.08;
+        }
+
+        /* Голографічні скляні панелі */
+        .vr-glass {
+            background: linear-gradient(145deg, rgba(10, 18, 36, 0.84), rgba(6, 11, 24, 0.92));
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.32);
+            box-shadow:
+                0 25px 60px -15px rgba(0, 0, 0, 0.85),
+                0 0 32px rgba(14, 165, 233, 0.14),
+                inset 0 1px 1px rgba(255, 255, 255, 0.14);
+        }
+
+        .vr-hud-pill {
+            background: rgba(9, 15, 30, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+        }
+
+        /* 3D-перспектива для просторового нахилу слайда та сферичної VR-каруселі */
+        #spatial-stage {
+            perspective: 1350px;
+            perspective-origin: 50% 50%;
+        }
+
+        #vr-sphere-track {
+            transform-style: preserve-3d;
+            position: relative;
+            width: 100%;
+            max-width: 72rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #slide-card {
+            transform-style: preserve-3d;
+            transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+            will-change: transform, opacity;
+            z-index: 15;
+        }
+
+        #slide-card.slide-dragging {
+            transition: none !important;
+            cursor: grabbing !important;
+        }
+
+        /* Сферичні 3D-переходи перегортання слайдів усередині VR-сфери */
+        .slide-exit-left {
+            opacity: 0 !important;
+            transform: translateX(-34%) translateZ(-260px) rotateY(34deg) scale(0.84) !important;
+        }
+        .slide-exit-right {
+            opacity: 0 !important;
+            transform: translateX(34%) translateZ(-260px) rotateY(-34deg) scale(0.84) !important;
+        }
+        .slide-enter-from-right {
+            opacity: 0 !important;
+            transform: translateX(34%) translateZ(-260px) rotateY(-34deg) scale(0.84) !important;
+            transition: none !important;
+        }
+        .slide-enter-from-left {
+            opacity: 0 !important;
+            transform: translateX(-34%) translateZ(-260px) rotateY(34deg) scale(0.84) !important;
+            transition: none !important;
+        }
+
+        /* Периферійні сферичні панелі сусідніх слайдів (ефект оточення в VR-шоломі) */
+        .vr-sphere-ghost {
+            position: absolute;
+            top: 50%;
+            width: 220px;
+            height: 62%;
+            border-radius: 1.5rem;
+            background: rgba(9, 15, 30, 0.42);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(56, 189, 248, 0.08);
+            cursor: pointer;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, border-color 0.25s ease;
+            z-index: 5;
+            overflow: hidden;
+        }
+        .vr-sphere-ghost-left {
+            right: calc(100% + 14px);
+            transform: translateY(-50%) translateZ(-170px) rotateY(36deg) scale(0.88);
+        }
+        .vr-sphere-ghost-right {
+            left: calc(100% + 14px);
+            transform: translateY(-50%) translateZ(-170px) rotateY(-36deg) scale(0.88);
+        }
+        .vr-sphere-ghost:hover {
+            border-color: rgba(56, 189, 248, 0.65);
+            background: rgba(14, 165, 233, 0.14);
+        }
+        .vr-sphere-ghost-left:hover {
+            transform: translateY(-50%) translateZ(-125px) rotateY(28deg) scale(0.93);
+        }
+        .vr-sphere-ghost-right:hover {
+            transform: translateY(-50%) translateZ(-125px) rotateY(-28deg) scale(0.93);
+        }
+
+        /* Компактні крайові кнопки навігації */
+        .vr-edge-nav {
+            width: 38px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(9, 15, 30, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.32);
+            color: #bae6fd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+        }
+        .vr-edge-nav:hover:not(:disabled) {
+            background: rgba(14, 165, 233, 0.28);
+            border-color: rgba(56, 189, 248, 0.85);
+            color: #ffffff;
+            transform: scale(1.08);
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+        }
+        .vr-edge-nav:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+        .vr-edge-nav:disabled {
+            opacity: 0.22;
+            cursor: not-allowed;
+        }
+
+        /* Кутові приціли VR-шолома */
+        .hud-corner {
+            position: fixed;
+            width: 28px;
+            height: 28px;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.55;
+            transition: opacity 0.35s ease;
+        }
+        .hud-corner-tl { top: 14px; left: 14px; border-top: 2px solid #38bdf8; border-left: 2px solid #38bdf8; border-top-left-radius: 8px; }
+        .hud-corner-tr { top: 14px; right: 14px; border-top: 2px solid #38bdf8; border-right: 2px solid #38bdf8; border-top-right-radius: 8px; }
+        .hud-corner-bl { bottom: 14px; left: 14px; border-bottom: 2px solid #38bdf8; border-left: 2px solid #38bdf8; border-bottom-left-radius: 8px; }
+        .hud-corner-br { bottom: 14px; right: 14px; border-bottom: 2px solid #38bdf8; border-right: 2px solid #38bdf8; border-bottom-right-radius: 8px; }
+
+        /* Тонкий скролбар усередині слайда для малих екранів */
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 9999px; }
+
+        /* Анімація пульсації індикатора активності VR */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+            50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+        }
+        .vr-live-dot {
+            animation: pulseGlow 2.2s infinite;
+        }
+
+        /* Індикатор активного відтворення аудіосупроводу */
+        @keyframes audioGlow {
+            0%, 100% { box-shadow: 0 0 8px rgba(56, 189, 248, 0.28); border-color: rgba(56, 189, 248, 0.55); }
+            50% { box-shadow: 0 0 18px rgba(16, 185, 129, 0.55); border-color: rgba(16, 185, 129, 0.85); }
+        }
+        .vr-audio-playing {
+            animation: audioGlow 1.8s ease-in-out infinite;
+        }
+
+        /* Постійна плавна пульсація верхньої плашки теми */
+        @keyframes topicPulse {
+            0%, 100% {
+                transform: scale(1);
+                border-color: rgba(56, 189, 248, 0.35);
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 12px rgba(56, 189, 248, 0.18);
+            }
+            50% {
+                transform: scale(1.018);
+                border-color: rgba(56, 189, 248, 0.85);
+                box-shadow: 0 14px 35px -5px rgba(0, 0, 0, 0.7), 0 0 30px rgba(56, 189, 248, 0.52), inset 0 0 14px rgba(56, 189, 248, 0.16);
+            }
+        }
+        .vr-topic-pulse {
+            animation: topicPulse 3.2s ease-in-out infinite;
+            will-change: transform, box-shadow;
+        }
+
+        /* Інтерактивний фокус для плашок, які озвучуються на слайді */
+        #slide-body .rounded-2xl {
+            position: relative;
+            z-index: 1;
+            transition:
+                transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.3s ease,
+                border-color 0.3s ease,
+                opacity 0.3s ease,
+                filter 0.3s ease;
+            will-change: transform, opacity;
+        }
+
+        #slide-body .rounded-2xl:hover {
+            transform: scale(1.018) translateY(-2px);
+            z-index: 30;
+            border-color: rgba(56, 189, 248, 0.85) !important;
+            box-shadow:
+                0 16px 32px -10px rgba(0, 0, 0, 0.85),
+                0 0 22px rgba(56, 189, 248, 0.38),
+                inset 0 1px 1px rgba(255, 255, 255, 0.22);
+            filter: brightness(1.12);
+        }
+
+        /* М'яке приглушення сусідніх плашок для виведення активної тези на передній план */
+        #slide-body:has(.rounded-2xl:hover) .rounded-2xl:not(:hover) {
+            opacity: 0.62;
+            transform: scale(0.988);
+        }
+
+        /* Компактна адаптація для невисоких екранів, щоб уникати скролу */
+        @media (max-height: 820px) {
+            #slide-body {
+                font-size: 0.92rem;
+            }
+            #slide-body .rounded-2xl {
+                padding: 0.75rem 0.95rem !important;
+            }
+            #slide-body h3 {
+                font-size: 0.9rem !important;
+                line-height: 1.25 !important;
+            }
+            #slide-body p,
+            #slide-body li {
+                font-size: 0.78rem !important;
+                line-height: 1.38 !important;
+            }
+        }
+
+        @media (max-height: 690px) {
+            #slide-body .rounded-2xl {
+                padding: 0.6rem 0.8rem !important;
+            }
+            #slide-body h3 {
+                font-size: 0.84rem !important;
+            }
+            #slide-body p,
+            #slide-body li {
+                font-size: 0.72rem !important;
+                line-height: 1.3 !important;
+            }
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- 1. ГОЛОВНЕ 3D-ПОЛОТНО THREE.JS -->
+    <canvas id="vr-canvas"></canvas>
+
+    <!-- 2. ОПТИЧНА ОБОЛОНКА VR-ШОЛОМА -->
+    <div id="vr-visor-overlay" class="vr-scanlines"></div>
+    <div class="hud-corner hud-corner-tl"></div>
+    <div class="hud-corner hud-corner-tr"></div>
+    <div class="hud-corner hud-corner-bl"></div>
+    <div class="hud-corner hud-corner-br"></div>
+
+    <!-- 3. ВЕРХНЯ ПАНЕЛЬ VR-ТЕЛЕМЕТРІЇ (HUD) -->
+    <header class="fixed top-2.5 left-4 right-4 sm:top-3.5 sm:left-7 sm:right-7 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Лівий блок: статус проєкту та VR-сесії -->
+        <div class="vr-hud-pill px-3 py-1.5 rounded-2xl flex items-center gap-2.5 pointer-events-auto shadow-lg">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 vr-live-dot shrink-0"></span>
+            <span class="font-mono-hud text-[11px] sm:text-xs font-bold tracking-wider text-sky-300">
+                TUADIG // VR-СЕСІЯ
+            </span>
+            <span class="hidden sm:inline text-slate-600">|</span>
+            <span class="font-mono-hud text-[11px] sm:text-xs text-slate-300">
+                СЛАЙД <strong id="hud-slide-num" class="text-white">01</strong> / <span id="hud-slide-total">11</span>
+            </span>
+        </div>
+
+        <!-- Центральний блок: офіційна символіка Erasmus+ ЄС / TUADIG та номер проєкту -->
+        <div class="hidden lg:flex items-center gap-2.5 bg-white/95 rounded-xl px-2.5 py-1 shadow-lg border border-sky-400/40 pointer-events-auto">
+            <img id="brand-eu-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/eu-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="Co-funded by the European Union" onerror="this.style.display='none'">
+            <span class="h-5 w-px bg-slate-300 shrink-0"></span>
+            <span class="font-mono-hud text-[10px] sm:text-[11px] font-bold text-slate-800 whitespace-nowrap">
+                № 101241997
+            </span>
+            <span class="h-5 w-px bg-slate-300 shrink-0"></span>
+            <img id="brand-tuadig-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="TUADIG" onerror="this.style.display='none'">
+        </div>
+
+        <!-- Правий блок: таймер виступу, перемикач рамки VR та повний екран -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <!-- Таймер на 15 хвилин -->
+            <div class="vr-hud-pill px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-lg">
+                <button onclick="toggleTimer()" id="timer-btn" title="Старт / пауза таймера виступу" class="font-mono-hud text-xs font-bold text-amber-300 hover:text-white transition flex items-center gap-1.5">
+                    <span id="timer-icon">▶</span>
+                    <span id="timer-display">15:00</span>
+                </button>
+                <button onclick="resetTimer()" title="Скинути таймер на 15:00" class="text-slate-400 hover:text-sky-300 text-xs px-1 transition">
+                    ↺
+                </button>
+            </div>
+
+            <!-- Перемикач автовідтворення аудіо при зміні слайда (вимкнено за замовчуванням) -->
+            <button onclick="toggleAutoPlayAudio()" id="btn-autoplay-audio" title="Автовідтворення аудіо при перемиканні слайдів (вимкнено для живого виступу)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-400 hover:text-white hover:border-sky-400/60 transition shadow-lg flex items-center gap-1">
+                <span id="autoplay-audio-icon">🔇</span>
+                <span class="hidden md:inline">Автозвук</span>
+            </button>
+
+            <!-- Перемикач ефекту рамки VR-шолома -->
+            <button onclick="toggleVisorFrame()" title="Увімкнути / мінімізувати рамку VR-шолома" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-sky-300 hover:text-white hover:border-sky-400/60 transition shadow-lg">
+                🥽 VR
+            </button>
+
+            <!-- Повноекранний режим -->
+            <button onclick="toggleFullscreen()" title="Повноекранний режим (клавіша F)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-200 hover:text-white hover:border-sky-400/60 transition shadow-lg">
+                ⛶
+            </button>
+        </div>
+    </header>
+
+    <!-- 4. ЦЕНТРАЛЬНА ПРОСТОРОВА СЦЕНА СЛАЙДІВ (СФЕРИЧНА VR-КАРУСЕЛЬ) -->
+    <main id="spatial-stage" class="fixed inset-0 z-10 flex flex-col items-center justify-center gap-2 px-12 sm:px-16 pt-14 sm:pt-16 pb-20 sm:pb-24 pointer-events-none">
+        <!-- Постійна тема виступу над вікном слайдів -->
+        <div class="vr-hud-pill vr-topic-pulse w-full max-w-6xl px-4 py-1.5 sm:px-6 sm:py-2 rounded-2xl border-sky-400/35 shadow-xl text-center pointer-events-auto shrink-0">
+            <p class="text-xs sm:text-sm lg:text-[15px] font-bold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-sky-200 via-white to-emerald-200 leading-snug">
+                Сучасні симуляційні технології та можливості їх впровадження в освітній процес
+            </p>
+        </div>
+
+        <!-- 3D-трек сферичної VR-каруселі з бічними периферійними слайдами -->
+        <div id="vr-sphere-track" class="pointer-events-none">
+            <!-- Лівий сусідній слайд на сфері -->
+            <button id="ghost-prev" onclick="prevSlide()" title="Попередній слайд" class="vr-sphere-ghost vr-sphere-ghost-left hidden 2xl:flex flex-col justify-between p-4 text-left pointer-events-auto">
+                <span id="ghost-prev-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold">SLIDE 00</span>
+                <span id="ghost-prev-title" class="text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
+                <span class="font-mono-hud text-[10px] text-sky-300/80">◀ НАЗАД</span>
+            </button>
+
+            <section id="slide-card" class="vr-glass w-full max-w-6xl max-h-[calc(100dvh-13.5rem)] rounded-3xl p-3.5 sm:p-5 pointer-events-auto flex flex-col overflow-hidden">
+                <!-- Шапка слайда -->
+                <div class="flex items-start sm:items-center justify-between gap-3 border-b border-sky-400/20 pb-2.5 mb-1.5 shrink-0">
+                    <div class="flex flex-col gap-1 min-w-0 flex-1">
+                        <div id="slide-super-title" class="hidden text-[11px] sm:text-xs font-semibold tracking-wide text-sky-300 leading-snug"></div>
+                        <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                            <span id="slide-badge" class="font-mono-hud px-2.5 py-0.5 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[11px] font-bold shrink-0 mt-0.5 sm:mt-0">
+                                SLIDE 01
+                            </span>
+                            <h1 id="slide-title" class="text-sm sm:text-lg lg:text-xl font-extrabold tracking-tight text-white leading-snug">
+                                Завантаження...
+                            </h1>
+                        </div>
+                    </div>
+
+                    <!-- Правий блок шапки слайда: голографічний аудіоплеєр та бейдж 3D-сцени -->
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                        <div id="slide-audio-player" class="vr-hud-pill px-2.5 py-1 rounded-xl flex items-center gap-2 transition">
+                            <button onclick="toggleSlideAudio()" id="btn-slide-audio" title="Озвучити поточний слайд" class="font-mono-hud text-[11px] font-bold text-sky-300 hover:text-white transition flex items-center gap-1.5 shrink-0">
+                                <span id="slide-audio-icon">🔊</span>
+                                <span id="slide-audio-label">Озвучити</span>
+                            </button>
+                            <div onclick="seekSlideAudio(event)" id="slide-audio-bar-wrap" title="Перемотати аудіо" class="hidden sm:block w-16 md:w-20 h-1.5 rounded-full bg-slate-800 border border-slate-700/80 overflow-hidden cursor-pointer shrink-0">
+                                <div id="slide-audio-progress" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+                            </div>
+                            <span id="slide-audio-time" class="hidden sm:inline font-mono-hud text-[10px] text-slate-400 tabular-nums shrink-0">
+                                0:00 / 0:00
+                            </span>
+                        </div>
+
+                        <span id="slide-scene-tag" class="hidden md:inline-flex items-center gap-1.5 font-mono-hud text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 px-2.5 py-1 rounded-xl shrink-0">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <span id="slide-scene-name">3D-СЦЕНА</span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Контент поточного слайда -->
+                <div id="slide-body" class="flex-1 overflow-y-auto custom-scroll px-2 sm:px-4 py-2 sm:py-3"></div>
+            </section>
+
+            <!-- Правий сусідній слайд на сфері -->
+            <button id="ghost-next" onclick="nextSlide()" title="Наступний слайд" class="vr-sphere-ghost vr-sphere-ghost-right hidden 2xl:flex flex-col justify-between p-4 text-right pointer-events-auto">
+                <span id="ghost-next-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold">SLIDE 02</span>
+                <span id="ghost-next-title" class="text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
+                <span class="font-mono-hud text-[10px] text-sky-300/80">ДАЛІ ▶</span>
+            </button>
+        </div>
+    </main>
+
+    <!-- 5. КРАЙОВІ КНОПКИ НАВІГАЦІЇ ТА НИЖНЯ ПАНЕЛЬ ІНДИКАТОРІВ -->
+    <button id="btn-prev" onclick="prevSlide()" title="Попередній слайд (←)" class="vr-edge-nav fixed left-2 sm:left-3.5 top-1/2 -translate-y-1/2 z-20">
+        <span class="text-sm font-bold">◀</span>
+    </button>
+
+    <button id="btn-next" onclick="nextSlide()" title="Наступний слайд (→ або Пробіл)" class="vr-edge-nav fixed right-2 sm:right-3.5 top-1/2 -translate-y-1/2 z-20">
+        <span class="text-sm font-bold">▶</span>
+    </button>
+
+    <footer class="fixed bottom-2 left-4 right-4 sm:bottom-2.5 sm:left-7 sm:right-7 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
+        <!-- Верхній рядок: панель індикаторів слайдів -->
+        <div class="vr-hud-pill px-3.5 py-1 rounded-2xl flex items-center gap-3 pointer-events-auto shadow-lg">
+            <div id="slide-dots" class="flex items-center gap-1.5"></div>
+            <span class="hidden md:inline text-slate-600">|</span>
+            <span class="hidden md:inline font-mono-hud text-[10px] text-slate-400">
+                ПКМ + мах або ← / →
+            </span>
+        </div>
+
+        <!-- Нижній рядок: офіційна смужка партнерів проєкту TUADIG -->
+        <div class="bg-white/95 rounded-xl px-3 py-1 shadow-xl border border-sky-400/35 max-w-4xl w-full flex justify-center pointer-events-auto transition-transform duration-300 hover:scale-[1.04]">
+            <img id="brand-partners-strip" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/partners-strip.png" class="h-6 sm:h-7 md:h-8 w-auto max-w-full object-contain" alt="Партнери проєкту TUADIG" onerror="this.style.display='none'; this.parentElement.style.display='none'">
+        </div>
+
+        <!-- Компактний підпис автора по центру для екранів менше xl (приховано на вузьких мобільних) -->
+        <div class="hidden sm:block xl:hidden max-w-4xl w-full text-center text-[9px] text-slate-400/75 font-medium leading-tight truncate pointer-events-none">
+            Доповідь та матеріали підготував Кизик Дмитро Олександрович, КЗО «АЦППРК» ДОР, для проєкту Erasmus+ TUADIG (№ 101241997), 2026 р.
+        </div>
+    </footer>
+
+    <!-- Підпис автора у правому нижньому куті для широких екранів (xl і вище) -->
+    <div class="hidden xl:block fixed bottom-3 right-8 z-20 max-w-[230px] text-right text-[9px] text-slate-400/75 font-medium leading-tight pointer-events-none">
+        Доповідь та матеріали підготував Кизик Дмитро Олександрович, КЗО «АЦППРК» ДОР, для проєкту Erasmus+ TUADIG (№ 101241997), 2026 р.
+    </div>
+
+    <!-- 6. ПРОСТОРОВЕ VR-ВІКНО ДЛЯ ЖИВИХ ДЕМОНСТРАЦІЙ (IFRAME) -->
+    <div id="vr-demo-modal" class="hidden fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md p-2 sm:p-5 flex flex-col">
+        <div class="vr-glass flex-1 rounded-3xl overflow-hidden flex flex-col border-sky-400/50 shadow-2xl">
+            <div class="px-4 py-2.5 bg-slate-900/90 border-b border-sky-400/25 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 vr-live-dot shrink-0"></span>
+                    <h2 id="demo-modal-title" class="text-xs sm:text-sm font-bold text-white truncate">Жива демонстрація</h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a id="demo-external-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/40 font-mono-hud text-[11px] font-bold transition">
+                        ↗ Нова вкладка
+                    </a>
+                    <button onclick="closeDemoModal()" class="px-3 py-1.5 rounded-xl bg-rose-500/85 hover:bg-rose-500 text-white font-mono-hud text-[11px] font-bold transition shadow">
+                        ✕ Згорнути в VR
+                    </button>
+                </div>
+            </div>
+
+            <div class="relative flex-1 bg-slate-950">
+                <iframe id="demo-iframe" src="about:blank" class="hidden w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+
+                <div id="demo-placeholder" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-4">
+                    <div class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-2xl">🔗</div>
+                    <div class="space-y-1 max-w-md">
+                        <h3 class="text-base font-bold text-white">Посилання на демонстрацію ще не задано</h3>
+                        <p class="text-xs text-slate-400">Вставте URL сторінки GitHub Pages нижче, щоб відкрити її прямо у VR-вікні.</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2 w-full max-w-md">
+                        <input id="quick-url-input" type="url" placeholder="https://..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                        <button onclick="loadQuickUrl()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition">
+                            Відкрити
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6.1 ІНФОРМАЦІЙНА ДОВІДКА ПО ТЕХНОЛОГІЯХ XR (МОДАЛЬНЕ ВІКНО) -->
+    <div id="xr-info-modal" onclick="if (event.target === this) closeXrInfoModal()" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
+        <div class="vr-glass w-full max-w-xl rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-4">
+            <!-- Заголовок модального вікна -->
+            <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-3">
+                <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="xr-modal-code" class="font-mono-hud text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40">AR</span>
+                        <span id="xr-modal-en" class="font-mono-hud text-[11px] text-slate-400">Augmented Reality</span>
+                    </div>
+                    <h3 id="xr-modal-title" class="text-base sm:text-lg font-extrabold text-white leading-snug">
+                        Доповнена реальність
+                    </h3>
+                </div>
+                <button onclick="closeXrInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center text-sm font-bold shrink-0">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Прогрес-бар співвідношення реального та цифрового середовища -->
+            <div class="rounded-2xl bg-slate-900/80 border border-slate-700/80 p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-[11px] font-mono-hud font-bold">
+                    <span class="text-emerald-300">🌍 Реальний світ: <span id="xr-real-pct">90%</span></span>
+                    <span class="text-sky-300">Цифрове середовище: <span id="xr-digital-pct">10%</span> 💠</span>
+                </div>
+                <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex border border-slate-700">
+                    <div id="xr-bar-real" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 90%"></div>
+                    <div id="xr-bar-digital" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-300" style="width: 10%"></div>
+                </div>
+                <p id="xr-bar-caption" class="text-[11px] text-slate-400 text-center hidden"></p>
+            </div>
+
+            <!-- Суть технології -->
+            <div class="space-y-1.5">
+                <span class="font-mono-hud text-[10px] uppercase tracking-wider text-sky-400 font-bold">Суть технології</span>
+                <p id="xr-modal-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+            </div>
+
+            <!-- Застосування в аграрній ПТО -->
+            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3.5 space-y-1.5">
+                <span class="font-mono-hud text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
+                    <span>🚜</span> Застосування в аграрній ПТО
+                </span>
+                <p id="xr-modal-pto" class="text-xs sm:text-sm text-emerald-100 leading-relaxed"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6.2 ІНФОРМАЦІЙНА ДОВІДКА ПО ВИДАХ АПАРАТНИХ ПЛАТФОРМ (МОДАЛЬНЕ ВІКНО) -->
+    <div id="hardware-info-modal" onclick="if (event.target === this) closeHardwareInfoModal()" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
+        <div class="vr-glass w-full max-w-2xl max-h-[90dvh] overflow-y-auto custom-scroll rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-3.5">
+            <!-- Заголовок модального вікна -->
+            <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-3">
+                <div class="space-y-1 min-w-0">
+                    <span class="inline-block font-mono-hud text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40">
+                        HARDWARE // ПЛАТФОРМИ
+                    </span>
+                    <h3 class="text-base sm:text-lg font-extrabold text-white leading-snug">
+                        Класифікація апаратних симуляторів
+                    </h3>
+                </div>
+                <button onclick="closeHardwareInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center text-sm font-bold shrink-0">
+                    ✕
+                </button>
+            </div>
+
+            <!-- 3 компактні картки видів апаратних платформ -->
+            <div class="space-y-2.5">
+                <!-- Картка 1: Настільні / компактні -->
+                <div class="rounded-2xl bg-slate-900/80 border border-sky-400/30 p-3.5 space-y-1">
+                    <h4 class="text-xs sm:text-sm font-bold text-sky-300 leading-snug">
+                        🖥️ Настільні / компактні (Desktop)
+                    </h4>
+                    <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+                        Базовий набір органів керування (кермо, педалі, джойстик або пульт дрона), підключений до ПК. Мобільність, мінімальні вимоги до приміщення та найнижча вартість.
+                    </p>
+                </div>
+
+                <!-- Картка 2: Статичні платформи -->
+                <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-3.5 space-y-1">
+                    <h4 class="text-xs sm:text-sm font-bold text-emerald-300 leading-snug">
+                        🚜 Статичні платформи (Fixed-base / Кокпіти)
+                    </h4>
+                    <p class="text-xs sm:text-[13px] text-slate-100 leading-relaxed">
+                        Нерухома силова рама з ергономічним кріслом і повним комплектом органів керування (як у нашій 3D-моделі Agro 4.0). Оптимальний баланс реалістичності, надійності та вартості для закладів ПТО.
+                    </p>
+                </div>
+
+                <!-- Картка 3: Динамічні платформи -->
+                <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 space-y-1">
+                    <h4 class="text-xs sm:text-sm font-bold text-amber-300 leading-snug">
+                        ⚡ Динамічні платформи (Motion: 2DOF / 3DOF / 6DOF)
+                    </h4>
+                    <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+                        Кабіна на електромеханічних чи гідравлічних приводах, що фізично відтворюють нахили на схилах, вібрацію, нерівності поля та прискорення. Максимальний реалізм, але вища вартість і складність обслуговування.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Нижня плашка про типи візуалізації -->
+            <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-3.5 space-y-1">
+                <span class="font-mono-hud text-[11px] uppercase tracking-wider text-indigo-300 font-bold flex items-center gap-1.5">
+                    <span>👁️</span> Типи візуалізації
+                </span>
+                <p class="text-xs sm:text-[13px] text-indigo-100 leading-relaxed">
+                    Кожна платформа може працювати з екранним відображенням (1–3 широкоформатні монітори / проєктори) або з VR-шоломом (природний огляд 360°, зручний для контролю задньої навіски та реверсу з причепом).
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Спливаюче повідомлення (замість alert) -->
+    <div id="vr-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 vr-hud-pill px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-sky-200 border-sky-400/50 shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300">
+        Повідомлення
+    </div>
+
+    <script>
+        /* =========================================================================
+         * 1. НАЛАШТУВАННЯ ПОСИЛАНЬ НА ДЕМОНСТРАЦІЇ (GITHUB PAGES)
+         * ========================================================================= */
+        const DEMO_URLS = {
+            clicpoint: 'https://kyzykwork-afk.github.io/3d-srin-show/interactive_image.html',
+            vaz2107:   encodeURI('https://kyzykwork-afk.github.io/3d-srin-show/ЩТО ВАЗ 2107_3d БАГАТО НЕСПРАВНОСТЕЙ _95497f03-ff14-443c-b721-d333af8a4f83.html'),
+            yumz6kl:   'https://kyzykwork-afk.github.io/3d-srin-show/%D0%A1%D0%B8%D0%BC%D1%83%D0%BB%D1%8F%D1%82%D0%BE%D1%80%20%D0%B7%20%D0%B4%D0%BE%D0%BF%D0%BE%D0%B2%D0%BD%D0%B5%D0%BD%D0%B8%D0%BC%D0%B8%20%D1%81%D1%86%D0%B5%D0%BD%D0%B0%D0%BC%D0%B8.html',
+            cell3d:    'https://kyzykwork-afk.github.io/3d-srin-show/%D0%9A%D0%BB%D1%96%D1%82%D0%B8%D0%BD%D0%B0%20%D1%82%D0%B0%20%D0%BC%D0%B5%D1%82%D0%B0%D0%B1%D0%BE%D0%BB%D1%96%D0%B7%D0%BC%20%D0%A4%D1%96%D0%BD%D0%B0%D0%BB%D1%8C%D0%BD%D0%B0%20%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F.html',
+            agro40:    'https://kyzykwork-afk.github.io/3d-srin-show/2.0%20%D0%A0%D1%83%D1%85%D0%BE%D0%BC%D0%B0%20%D1%96%D0%BD%D1%82%D0%B5%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%B0%203D-%D0%BC%D0%BE%D0%B4%D0%B5%D0%BB%D1%8C%20%D1%81%D0%B8%D0%BC%D1%83%D0%BB%D1%8F%D1%82%D0%BE%D1%80%D0%B0.html',
+            xrVideo:   'https://www.youtube.com/embed/CDq6MyfkCW0',
+            tuadig:    'https://tuadig.eu/'
+        };
+
+        /* =========================================================================
+         * 1.02 ОФІЦІЙНА СИМВОЛІКА ПРОЄКТУ ERASMUS+ TUADIG (ПРЯМІ RAW-ПОСИЛАННЯ GITHUB)
+         * ========================================================================= */
+        const BRAND_ASSETS = {
+            euLogo: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/eu-logo.png',
+            tuadigLogo: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png',
+            partnersStrip: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/partners-strip.png'
+        };
+
+        /* =========================================================================
+         * 1.05 НАЛАШТУВАННЯ АУДІОСУПРОВОДУ ДЛЯ КОЖНОГО СЛАЙДА (MP3 / GITHUB PAGES)
+         * Вставте прямі посилання або відносні шляхи, напр. 'audio/slide01.mp3'
+         * ========================================================================= */
+        const SLIDE_AUDIO_URLS = {
+            slide01: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s1.mp3',
+            slide02: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s2.mp3',
+            slide03: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s3.mp3',
+            slide04: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s4.mp3',
+            slide05: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s5.mp3',
+            slide06: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s6.mp3',
+            slide07: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s7.mp3',
+            slide08: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s8.mp3',
+            slide09: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s9.mp3',
+            slide10: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s10.mp3',
+            slide11: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s11.mp3'
+        };
+
+        /* =========================================================================
+         * 1.1 ДОВІДНИК ТЕХНОЛОГІЙ ШКАЛИ XR ДЛЯ СЛАЙДА 05
+         * ========================================================================= */
+        const XR_TECH_INFO = {
+            ar: {
+                code: 'AR',
+                en: 'Augmented Reality',
+                title: 'Доповнена реальність',
+                realPct: 90,
+                digitalPct: 10,
+                realLabel: '90%',
+                digitalLabel: '10%',
+                barCaption: '',
+                desc: 'Накладає цифрові об’єкти, підписи, 3D-підказки чи інструкції поверх реального фізичного середовища через екран смартфона, планшета або AR-окуляри. Користувач продовжує повністю бачити реальний світ навколо себе.',
+                pto: 'Наведення камери смартфона на реальний вузол трактора чи комбайна для показу інтерактивних підказок, схем і порядку обслуговування.'
+            },
+            mr: {
+                code: 'MR',
+                en: 'Mixed Reality',
+                title: 'Змішана реальність',
+                realPct: 50,
+                digitalPct: 50,
+                realLabel: '50%',
+                digitalLabel: '50%',
+                barCaption: '',
+                desc: 'Поєднує реальний та віртуальний світи так, що цифрові об’єкти «розуміють» геометрію приміщення і взаємодіють із фізичними поверхнями. Голограми можна закріпити біля конкретного верстата чи агрегата й оглядати з усіх боків.',
+                pto: 'Розміщення віртуальних 3D-інструкцій та панелей керування у реальній навчальній майстерні з урахуванням фізичних об’єктів навколо.'
+            },
+            vr: {
+                code: 'VR',
+                en: 'Virtual Reality',
+                title: 'Віртуальна реальність',
+                realPct: 0,
+                digitalPct: 100,
+                realLabel: '0%',
+                digitalLabel: '100%',
+                barCaption: '',
+                desc: 'Повністю замінює візуальне та звукове оточення користувача на комп’ютерно змодельований 3D-простір за допомогою VR-шолома. Створює максимальний ефект фізичної присутності в змодельованій локації.',
+                pto: 'Повне занурення в шоломі у віртуальну кабіну техніки або відпрацювання небезпечних ситуацій з охорони праці без ризику травм.'
+            },
+            xr: {
+                code: 'XR',
+                en: 'Extended Reality',
+                title: 'Розширена реальність',
+                realPct: 50,
+                digitalPct: 50,
+                realLabel: 'Реальність (AR)',
+                digitalLabel: 'Цифра (VR)',
+                barCaption: 'XR об’єднує весь спектр технологій занурення: від 360°-турів і AR на смартфоні до MR та VR-шоломів.',
+                desc: 'Узагальнювальний («парасольковий») термін, який охоплює весь спектр імерсивних технологій — доповнену (AR), змішану (MR) та віртуальну (VR) реальність, дозволяючи обирати оптимальний рівень занурення під кожне навчальне завдання.',
+                pto: 'Поєднання всіх рівнів занурення (від 360°-турів на смартфоні до VR-шоломів) у єдину навчальну екосистему проєкту TUADIG.'
+            }
+        };
+
+        /* =========================================================================
+         * 2. КОНТЕНТ УСІХ 11 СЛАЙДІВ ПРЕЗЕНТАЦІЇ
+         * ========================================================================= */
+        const SLIDES = [
+            {
+                badge: 'SLIDE 01',
+                superTitle: 'TUADIG — трансформація української аграрної освіти для цифрової ери',
+                title: 'Три стовпи проєкту TUADIG',
+                sceneType: 'pillars',
+                sceneLabel: 'HOLO-CORE // TUADIG',
+                html: `
+                    <div class="space-y-3.5">
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Модернізація аграрної професійної освіти у проєкті <span class="text-sky-300 font-semibold">TUADIG</span> базується на чіткому розмежуванні та синергії трьох ключових складових:
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/40 p-4 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xl">⚙️</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 font-bold">ЧИМ навчаємо?</span>
+                                </div>
+                                <h3 class="text-sm sm:text-base font-bold text-white">Симуляційні технології</h3>
+                                <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                    Апаратні, програмні та віртуальні інструменти, що відтворюють реальну техніку, вузли й виробничі процеси.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-4 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xl">🧭</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold">ЯК навчаємо?</span>
+                                </div>
+                                <h3 class="text-sm sm:text-base font-bold text-white">Симуляційна педагогіка</h3>
+                                <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                    Методика проведення занять: підготовка → дія у безпечному середовищі → аналіз результатів (дебрифінг).
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-4 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xl">🥽</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">РЕЗУЛЬТАТ</span>
+                                </div>
+                                <h3 class="text-sm sm:text-base font-bold text-white">Імерсивне навчання</h3>
+                                <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                    Глибоке занурення учня у виробничу ситуацію з набуттям реального досвіду без ризику для життя й техніки.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="rounded-2xl bg-slate-900/70 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-2.5">
+                            <span class="text-base">💡</span>
+                            <span>Фокус цієї доповіді — спектр <strong>симуляційних технологій</strong>: від доступних уже сьогодні екранних рішень до апаратних комплексів майбутнього.</span>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 02',
+                title: 'Піраміда симуляційних технологій у ПТО',
+                sceneType: 'pyramid',
+                sceneLabel: '3D-ПІРАМІДА РІВНІВ',
+                html: `
+                    <div class="space-y-3">
+                        <p class="text-xs sm:text-sm text-slate-300">
+                            Впровадження симуляцій не вимагає миттєвого багатомільйонного бюджету — це послідовний рух від базових цифрових рішень до професійних комплексів:
+                        </p>
+                        <div class="space-y-2.5">
+                            <div class="rounded-2xl bg-gradient-to-r from-amber-500/15 to-slate-900/70 border border-amber-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/25 text-amber-300">РІВЕНЬ 3</span>
+                                        <h3 class="font-bold text-white text-sm sm:text-[15px]">Апаратно-програмні комплекси</h3>
+                                    </div>
+                                    <p class="text-xs sm:text-[13px] text-slate-300">Фізичні симулятори тракторів із реальними органами керування (Force Feedback) та симулятори агродронів.</p>
+                                </div>
+                                <span class="font-mono-hud text-[11px] text-amber-300 shrink-0">Вектор TUADIG</span>
+                            </div>
+
+                            <div class="rounded-2xl bg-gradient-to-r from-indigo-500/15 to-slate-900/70 border border-indigo-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-500/25 text-indigo-300">РІВЕНЬ 2</span>
+                                        <h3 class="font-bold text-white text-sm sm:text-[15px]">Імерсивні середовища (XR / VR / 360°)</h3>
+                                    </div>
+                                    <p class="text-xs sm:text-[13px] text-slate-300">Віртуальні тури навчальними майстернями, інтерактивні кабіни техніки та сценарії з охорони праці.</p>
+                                </div>
+                                <span class="font-mono-hud text-[11px] text-indigo-300 shrink-0">Етап занурення</span>
+                            </div>
+
+                            <div class="rounded-2xl bg-gradient-to-r from-emerald-500/15 to-slate-900/70 border border-emerald-400/45 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300">РІВЕНЬ 1</span>
+                                        <h3 class="font-bold text-white text-sm sm:text-[15px]">Екранні цифрові симуляції (Screen-Based)</h3>
+                                    </div>
+                                    <p class="text-xs sm:text-[13px] text-slate-300">Інтерактивні 2D- та 3D-тренажери у браузері ПК та смартфона, доступні без спеціального обладнання.</p>
+                                </div>
+                                <span class="font-mono-hud text-[11px] text-emerald-300 shrink-0">Доступно вже сьогодні</span>
+                            </div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 03',
+                title: 'Анімація vs Інтерактивна 3D-симуляція',
+                sceneType: 'compare',
+                sceneLabel: 'ЛОГІКА СИМУЛЯЦІЇ',
+                html: `
+                    <div class="space-y-3.5">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div class="rounded-2xl bg-slate-900/75 border border-slate-700 p-4 space-y-2.5">
+                                <div class="flex items-center gap-2 text-slate-400 font-bold text-xs sm:text-sm uppercase tracking-wider">
+                                    <span>🎬</span> Звичайна анімація / відео
+                                </div>
+                                <ul class="space-y-2 text-xs sm:text-[13px] text-slate-300">
+                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Пасивний перегляд послідовності дій.</li>
+                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Неможливо перевірити розуміння алгоритму учнем.</li>
+                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Однаковий лінійний сценарій під час кожного перегляду.</li>
+                                </ul>
+                            </div>
+
+                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/50 p-4 space-y-2.5">
+                                <div class="flex items-center gap-2 text-sky-300 font-bold text-xs sm:text-sm uppercase tracking-wider">
+                                    <span>⚡</span> Екранна 3D-симуляція
+                                </div>
+                                <ul class="space-y-2 text-xs sm:text-[13px] text-slate-100">
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Активна взаємодія: учень сам керує вузлами на екрані.</li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Закладена інженерна логіка та блокування помилкових дій.</li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Генерація випадкових несправностей і миттєвий зворотний зв’язок.</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div class="rounded-2xl bg-emerald-950/50 border border-emerald-500/35 p-3.5 text-xs sm:text-[13px] text-emerald-100 leading-relaxed">
+                            <strong class="text-emerald-300">Практичний інсайт:</strong> автономні інтерактивні HTML-симуляції сьогодні можуть створюватися викладачем за допомогою ШІ-асистента без профільної ІТ-освіти й запускатися прямо на смартфоні учня.
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 04',
+                title: 'Поточний практичний досвід: приклади екранних симуляцій',
+                sceneType: 'demos',
+                sceneLabel: 'LIVE DEMO // INTERACTIVE',
+                html: `
+                    <div class="space-y-3">
+                        <p class="text-xs sm:text-[13px] text-slate-300">
+                            Кілька ілюстративних прикладів із нашої поточної педагогічної практики — стартовий рівень, від якого завдяки участі в проєкті <strong class="text-sky-300">TUADIG</strong> ми рухаємося далі. Натисніть будь-яку картку для запуску прямо у VR-вікні:
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button onclick="openDemoModal('clicpoint', 'Інтерактивні 2D-зображення та схеми')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                                <div class="flex items-center justify-between w-full gap-2">
+                                    <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">1. Інтерактивні 2D-схеми</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">▶ LIVE</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Маркери, зони-полігони, відео/аудіокоментарі та мікро-тести поверх технічних схем і фотографій вузлів.
+                                </p>
+                            </button>
+
+                            <button onclick="openDemoModal('vaz2107', '3D-тренажер ЩТО автомобіля ВАЗ-2107')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                                <div class="flex items-center justify-between w-full gap-2">
+                                    <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">2. 3D-тренажер ЩТО ВАЗ-2107</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    21 контрольна точка, генератор до 4 випадкових несправностей, ремонт вузлів та блокування порушень правил ЕО.
+                                </p>
+                            </button>
+
+                            <button onclick="openDemoModal('yumz6kl', '3D-симулятор розбирання трактора ЮМЗ-6КЛ')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                                <div class="flex items-center justify-between w-full gap-2">
+                                    <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">3. 3D-симулятор ЮМЗ-6КЛ</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    46 вузлів, контроль технологічної послідовності демонтажу/складання, перевірка світла та контрольний пуск Д-65.
+                                </p>
+                            </button>
+
+                            <button onclick="openDemoModal('cell3d', '3D-модель: Клітина та обмін речовин')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                                <div class="flex items-center justify-between w-full gap-2">
+                                    <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">4. Загальноосвітній кейс (Біологія)</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Універсальність підходу: 3D-конструктор клітини (11 структур), режим метаболізму та трасування молекули глюкози.
+                                </p>
+                            </button>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 05',
+                title: 'Імерсивне навчання (XR) у проєкті TUADIG',
+                sceneType: 'xr',
+                sceneLabel: '360° // XR-СЕРЕДОВИЩЕ',
+                html: `
+                    <div class="space-y-3">
+                        <!-- Блок А: Інтерактивна Шкала занурення XR -->
+                        <div class="space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                                <span class="font-mono-hud text-[10px] sm:text-[11px] uppercase tracking-wider text-sky-300 font-bold">
+                                    Шкала занурення XR (AR → MR → VR → XR)
+                                </span>
+                                <span class="text-[11px] text-amber-300 font-medium">
+                                    👆 Натисніть на технологію для інформаційної довідки
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                <button onclick="openXrInfoModal('ar')" class="text-left group rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                    <div class="flex items-center justify-between gap-1.5 w-full">
+                                        <span class="font-mono-hud text-sm sm:text-base font-extrabold text-emerald-300">AR</span>
+                                        <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">90% реал / 10% цифра</span>
+                                    </div>
+                                    <div class="space-y-0.5">
+                                        <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Доповнена реальність</h3>
+                                        <p class="text-[11px] text-slate-300 leading-snug">Цифрові підказки поверх реального світу</p>
+                                    </div>
+                                </button>
+
+                                <button onclick="openXrInfoModal('mr')" class="text-left group rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                    <div class="flex items-center justify-between gap-1.5 w-full">
+                                        <span class="font-mono-hud text-sm sm:text-base font-extrabold text-sky-300">MR</span>
+                                        <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-200 border border-sky-400/30">50% реал / 50% цифра</span>
+                                    </div>
+                                    <div class="space-y-0.5">
+                                        <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Змішана реальність</h3>
+                                        <p class="text-[11px] text-slate-300 leading-snug">Взаємодія віртуальних і реальних об’єктів</p>
+                                    </div>
+                                </button>
+
+                                <button onclick="openXrInfoModal('vr')" class="text-left group rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                    <div class="flex items-center justify-between gap-1.5 w-full">
+                                        <span class="font-mono-hud text-sm sm:text-base font-extrabold text-indigo-300">VR</span>
+                                        <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">0% реал / 100% цифра</span>
+                                    </div>
+                                    <div class="space-y-0.5">
+                                        <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Віртуальна реальність</h3>
+                                        <p class="text-[11px] text-slate-300 leading-snug">Повне занурення та ефект присутності</p>
+                                    </div>
+                                </button>
+
+                                <button onclick="openXrInfoModal('xr')" class="text-left group rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/15 to-emerald-500/15 hover:from-sky-500/25 hover:to-emerald-500/25 border border-amber-400/45 p-3 transition flex flex-col justify-between gap-1.5">
+                                    <div class="flex items-center justify-between gap-1.5 w-full">
+                                        <span class="font-mono-hud text-sm sm:text-base font-extrabold text-amber-300">XR</span>
+                                        <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35">Уся шкала</span>
+                                    </div>
+                                    <div class="space-y-0.5">
+                                        <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Розширена реальність</h3>
+                                        <p class="text-[11px] text-slate-300 leading-snug">Спільна парасолька всіх імерсивних технологій</p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Блок Б: Як це впроваджується в TUADIG -->
+                        <div class="space-y-1.5">
+                            <span class="font-mono-hud text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-300 font-bold block px-0.5">
+                                Як це впроваджується в TUADIG
+                            </span>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                <div class="rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-3 space-y-1">
+                                    <h3 class="font-bold text-white text-xs sm:text-sm">🌐 360°-панорами та віртуальні тури</h3>
+                                    <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                        Інтерактивне ознайомлення з навчальними майстернями, полігонами та сучасною сільгосптехнікою.
+                                    </p>
+                                </div>
+
+                                <div class="rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-3 space-y-1">
+                                    <h3 class="font-bold text-white text-xs sm:text-sm">🦺 Сценарії з охорони праці</h3>
+                                    <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                        Безпечне, контрольоване й екологічне відпрацювання дій в аварійних ситуаціях до виходу в реальне поле.
+                                    </p>
+                                </div>
+
+                                <div class="rounded-2xl bg-gradient-to-b from-sky-500/15 to-slate-900/85 border border-sky-400/45 p-3 flex flex-col justify-between gap-2">
+                                    <div class="space-y-1">
+                                        <h3 class="font-bold text-sky-200 text-xs sm:text-sm">🎬 Відеорозбір технологій XR</h3>
+                                        <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                            Короткий методичний гід (4 хв) про різницю між AR, MR, VR та XR.
+                                        </p>
+                                    </div>
+                                    <button onclick="openDemoModal('xrVideo', 'Відеорозбір: Що таке VR, AR, MR та XR?')" class="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-95 text-slate-950 font-extrabold text-xs shadow-lg transition">
+                                        ▶ Відкрити відео у VR
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 06',
+                title: 'Апаратні симулятори: вимоги та вектор проєкту TUADIG',
+                sceneType: 'cockpit',
+                sceneLabel: 'КОКПІТ // AGRO 4.0',
+                html: `
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+                        <!-- Рекомендовані вимоги координаторів TUADIG -->
+                        <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div class="sm:col-span-2 rounded-2xl bg-sky-500/10 border border-sky-400/40 p-3.5 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm">🚜 Симулятор трактора (рекомендовані вимоги)</h3>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 shrink-0">ПТО</span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs text-slate-200 leading-snug">
+                                    <strong>Керування:</strong> кермо зі зворотним зв’язком (Force Feedback), педалі (акселератор, гальмо, опц. зчеплення), КПП, джойстик гідравліки / фронтального навантажувача, задній огляд (або VR-окуляри).
+                                </p>
+                                <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                    <strong>Базові сценарії:</strong> реверс із причепом, оранка, боронування, посів, збирання врожаю, транспортні роботи.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3.5 space-y-1">
+                                <h3 class="font-bold text-emerald-300 text-xs sm:text-sm">🛸 Симулятор агродрона</h3>
+                                <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                    <strong>Базово:</strong> моніторинг посівів та картографування полів. <strong>Опційно:</strong> обприскування, посів, аналіз стану культур та підтримка рішень.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-3.5 space-y-1">
+                                <h3 class="font-bold text-indigo-300 text-xs sm:text-sm">🖥️ Система контролю викладача</h3>
+                                <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                                    Онлайн-управління вправами й учнями, автоматичний запис результатів, моніторинг успішності (з підтримкою англійської мови).
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Права картка: запуск 3D-моделі кокпіту Agro 4.0 та довідка по видах платформ -->
+                        <div class="lg:col-span-4 rounded-2xl bg-gradient-to-b from-amber-500/15 to-slate-900/90 border border-amber-400/45 p-4 flex flex-col justify-between gap-3">
+                            <div class="space-y-2">
+                                <span class="font-mono-hud text-[10px] uppercase tracking-wider text-amber-300 font-bold">3D-АРХІТЕКТУРА КОМПЛЕКСУ</span>
+                                <h3 class="text-sm sm:text-base font-extrabold text-white leading-snug">Інтерактивна 3D-модель кокпіту Agro 4.0</h3>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Візуалізація ергономіки майбутнього апаратного тренажера: силова рама, крісло, кермо, педалі, селектор КПП, джойстики, пульт, ПК і три монітори.
+                                </p>
+                            </div>
+                            <div class="space-y-2">
+                                <button onclick="openDemoModal('agro40', '3D-модель кокпіту симулятора Agro 4.0')" class="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition">
+                                    ▶ Відкрити 3D-модель кокпіту
+                                </button>
+                                <button onclick="openHardwareInfoModal()" class="w-full py-2 px-3 rounded-xl bg-slate-800/85 hover:bg-sky-500/20 active:scale-95 text-sky-200 hover:text-white border border-sky-400/40 hover:border-sky-300 font-bold text-xs transition">
+                                    ℹ️ Види апаратних платформ
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 07',
+                title: 'Екосистема впровадження («Перевернутий клас»)',
+                sceneType: 'flow',
+                sceneLabel: 'МОДЕЛЬ // FLIPPED CLASS',
+                html: `
+                    <div class="space-y-3.5">
+                        <p class="text-xs sm:text-sm text-slate-300">
+                            Поєднання цифрових інструментів із виробничим навчанням у чотири послідовні кроки:
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div class="rounded-2xl bg-slate-900/80 border border-sky-400/35 p-3.5 space-y-1.5">
+                                <span class="font-mono-hud text-xs font-extrabold text-sky-400">КРОК 01</span>
+                                <h3 class="font-bold text-white text-sm">Відеопояснення</h3>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Короткі навчальні ролики для попереднього ознайомлення з будовою та принципом роботи вузлів.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-slate-900/80 border border-indigo-400/35 p-3.5 space-y-1.5">
+                                <span class="font-mono-hud text-xs font-extrabold text-indigo-400">КРОК 02</span>
+                                <h3 class="font-bold text-white text-sm">2D/3D-симуляція</h3>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Самостійне тренування послідовності дій і пошук несправностей на ПК або смартфоні.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-slate-900/80 border border-amber-400/35 p-3.5 space-y-1.5">
+                                <span class="font-mono-hud text-xs font-extrabold text-amber-400">КРОК 03</span>
+                                <h3 class="font-bold text-white text-sm">Самоперевірка</h3>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Вбудовані багаторівневі тести з підказками та миттєвим зворотним зв’язком щодо помилок.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-emerald-500/15 border border-emerald-400/45 p-3.5 space-y-1.5">
+                                <span class="font-mono-hud text-xs font-extrabold text-emerald-300">КРОК 04</span>
+                                <h3 class="font-bold text-white text-sm">Реальна практика</h3>
+                                <p class="text-xs text-emerald-100 leading-relaxed">
+                                    Вихід у майстерню та на навчальний полігон до справжньої техніки з готовим алгоритмом дій.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="rounded-2xl bg-slate-900/70 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-2.5">
+                            <span class="text-base">🎯</span>
+                            <span>Симуляція не замінює майстра і не замінює реальний трактор — вона дозволяє витрачати час на полігоні на відпрацювання майстерності.</span>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 08',
+                title: 'Практичний ефект: що змінюється в майстерні та на полігоні',
+                sceneType: 'impact',
+                sceneLabel: 'ЕФЕКТ // ПРАКТИКА ПТО',
+                html: `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div class="rounded-2xl bg-sky-500/10 border border-sky-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-sky-300 font-bold text-sm sm:text-[15px]">
+                                <span>⏱️</span> Вивільнення часу майстра
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Інструктору більше не потрібно щоразу індивідуально повторювати кожному учневі базову теорію будови, принцип роботи та порядок дій перед практичним заняттям.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-indigo-300 font-bold text-sm sm:text-[15px]">
+                                <span>🧠</span> Сформоване просторове уявлення
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Учні приходять у майстерню вже з чітким розумінням розташування, будови та взаємодії ключових вузлів і агрегатів техніки.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm sm:text-[15px]">
+                                <span>💪</span> Моторна та алгоритмічна пам’ять
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Під час практичних занять на реальній техніці учні вже мають підготовлену м’язову пам’ять і доведену до впевненого автоматизму послідовність операцій.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-amber-300 font-bold text-sm sm:text-[15px]">
+                                <span>🚜</span> Впевнена орієнтація у складних маневрах
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Знімається первинний психологічний бар’єр: учні краще відчувають габарити машини та впевненіше виконують складні технологічні маневри.
+                            </p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 09',
+                title: 'Чому це критично важливо для України саме зараз',
+                sceneType: 'pillars',
+                sceneLabel: 'СТІЙКІСТЬ ПТО',
+                html: `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div class="rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm sm:text-[15px]">
+                                <span>🛡️</span> Безпека навчання
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Нульовий ризик травматизму та поломок дорогої сільськогосподарської техніки на етапі формування первинних навичок.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-slate-900/75 border border-sky-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-sky-300 font-bold text-sm sm:text-[15px]">
+                                <span>📡</span> Автономність і стійкість
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                HTML-симуляції працюють на звичайному смартфоні за нестабільного інтернету, під час дистанційного навчання чи повітряних тривог.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-slate-900/75 border border-amber-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-amber-300 font-bold text-sm sm:text-[15px]">
+                                <span>♻️</span> Економіка та екологія
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Суттєва економія пального, мастильних матеріалів, моторесурсу техніки та зменшення викидів під час тренувань.
+                            </p>
+                        </div>
+
+                        <div class="rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-4 space-y-1.5">
+                            <div class="flex items-center gap-2 text-indigo-300 font-bold text-sm sm:text-[15px]">
+                                <span>🚀</span> Низький поріг входу
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                Почати впровадження симуляційних технологій можна без великого бюджету вже сьогодні, поступово масштабуючись завдяки проєкту TUADIG.
+                            </p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 10',
+                title: 'Від особистого кейсу — до готової екосистеми проєкту TUADIG',
+                sceneType: 'flow',
+                sceneLabel: 'ЕКОСИСТЕМА // TUADIG',
+                html: `
+                    <div class="space-y-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/35 p-4 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm uppercase tracking-wide">🧩 Особистий методичний кейс</h3>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-slate-800/80 text-slate-300 shrink-0">Сьогодні</span>
+                                </div>
+                                <p class="text-[11px] font-medium text-slate-400 -mt-1">Моє бачення та стартова практика</p>
+                                <ul class="space-y-2 text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+                                    <li class="flex items-start gap-2"><span class="text-sky-400 font-bold">•</span><span>Продемонстровані 2D/3D-симуляції — це власні напрацювання та практичний пошук викладача.</span></li>
+                                    <li class="flex items-start gap-2"><span class="text-sky-400 font-bold">•</span><span>Доказ того, що впроваджувати елементи симуляційного навчання можна вже сьогодні, маючи лише комп’ютер та ініціативу.</span></li>
+                                    <li class="flex items-start gap-2"><span class="text-sky-400 font-bold">•</span><span>Індивідуальний інструментарій, який готує ґрунт для системних змін у закладі.</span></li>
+                                </ul>
+                            </div>
+
+                            <div class="rounded-2xl bg-gradient-to-br from-emerald-500/15 to-indigo-500/10 border border-emerald-400/45 p-4 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-bold text-emerald-300 text-xs sm:text-sm uppercase tracking-wide">🌐 Готова екосистема TUADIG</h3>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 shrink-0">Результат гранту</span>
+                                </div>
+                                <p class="text-[11px] font-medium text-indigo-200/80 -mt-1">Системний результат грантового проєкту</p>
+                                <ul class="space-y-1.5 text-xs sm:text-[13px] text-slate-100 leading-snug">
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span><span><strong>Репозиторій матеріалів і сценаріїв</strong> — відкрита база готових навчальних модулів та інтерактивних сценаріїв для закладів ПТО.</span></li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span><span><strong>Симуляційна педагогіка</strong> — структурована методика викладання та підвищення кваліфікації педагогів.</span></li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span><span><strong>Симуляційні та імерсивні технології</strong> — сучасні цифрові й XR/VR-середовища для безпечного навчання.</span></li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span><span><strong>Апаратне забезпечення</strong> — професійні тренажери тракторів та агродронів у межах грантового проєкту.</span></li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div class="rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-emerald-500/20 border border-emerald-400/40 px-4 py-3 text-center">
+                            <p class="text-xs sm:text-[13px] lg:text-sm font-semibold text-white leading-snug">
+                                «Мета TUADIG — щоб після завершення проєкту заклади професійної освіти отримали не окремі розрізнені файли, а цілісну, готову до використання екосистему.»
+                            </p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                badge: 'SLIDE 11',
+                title: 'Від технології — до симуляційної педагогіки',
+                sceneType: 'xr',
+                sceneLabel: 'СИНЕРГІЯ // TUADIG',
+                html: `
+                    <div class="space-y-4">
+                        <div class="rounded-2xl bg-gradient-to-r from-sky-500/20 via-indigo-500/20 to-emerald-500/20 border border-sky-400/45 p-4 text-center">
+                            <p class="text-sm sm:text-base lg:text-lg font-extrabold text-white leading-snug">
+                                <span class="text-sky-300">Симуляційна технологія</span> (інструмент) +
+                                <span class="text-indigo-300">Симуляційна педагогіка</span> (методика) =
+                                <span class="text-emerald-300">Імерсивний освітній результат</span>
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div class="rounded-2xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
+                                <h3 class="font-bold text-white text-sm sm:text-[15px]">Головний висновок</h3>
+                                <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                                    Жодна, навіть найсучасніша технологія не навчає сама по собі — вирішальною є методика її вбудовування в урок, організація сценарію та дебрифінг.
+                                </p>
+                            </div>
+
+                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-4 space-y-2 flex flex-col justify-between">
+                                <div class="space-y-1.5">
+                                    <h3 class="font-bold text-emerald-300 text-sm sm:text-[15px]">Наступний крок вебінару</h3>
+                                    <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+                                        Онлайн-курс проєкту TUADIG <strong>«Педагогіка моделювання на практиці»</strong> — про те, як поєднати технології з ефективною методикою.
+                                    </p>
+                                </div>
+                                <div class="pt-1 flex items-center justify-between gap-2">
+                                    <span class="font-mono-hud text-[11px] text-slate-400">Офіційний портал проєкту:</span>
+                                    <a href="https://tuadig.eu/" target="_blank" rel="noopener noreferrer" class="font-mono-hud text-xs font-bold text-sky-300 hover:text-white underline decoration-sky-400/60">
+                                        tuadig.eu ↗
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `
+            }
+        ];
+
+        /* =========================================================================
+         * 3. СТАН ПРЕЗЕНТАЦІЇ, ТАЙМЕР ТА НАВІГАЦІЯ ПО VR-СФЕРІ
+         * ========================================================================= */
+        let currentSlideIndex = 0;
+        let isDemoOpen = false;
+        let isXrInfoOpen = false;
+        let isHardwareInfoOpen = false;
+        let currentDemoKey = null;
+        let isSlideAnimating = false;
+
+        let timerSeconds = 15 * 60;
+        let timerRunning = false;
+        let timerInterval = null;
+        let toastTimeout = null;
+
+        /* =========================================================================
+         * 3.1 ЄДИНИЙ АУДІОПЛЕЄР ДЛЯ СЛАЙДІВ (HTML5 AUDIO)
+         * ========================================================================= */
+        const slideAudio = new Audio();
+        slideAudio.preload = 'metadata';
+        let autoPlayAudio = false;
+        let loadedAudioSlideIndex = -1;
+
+        function getSlideAudioUrl(index) {
+            const key = `slide${String(index + 1).padStart(2, '0')}`;
+            return (SLIDE_AUDIO_URLS[key] || '').trim();
+        }
+
+        function formatAudioTime(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function updateAudioPlayerUI() {
+            const playerWrap = document.getElementById('slide-audio-player');
+            const btn = document.getElementById('btn-slide-audio');
+            const icon = document.getElementById('slide-audio-icon');
+            const label = document.getElementById('slide-audio-label');
+            const bar = document.getElementById('slide-audio-progress');
+            const timeEl = document.getElementById('slide-audio-time');
+            if (!playerWrap || !btn || !icon || !label || !bar || !timeEl) return;
+
+            const url = getSlideAudioUrl(currentSlideIndex);
+            const isPlaying = !slideAudio.paused && !slideAudio.ended && loadedAudioSlideIndex === currentSlideIndex;
+
+            if (!url) {
+                playerWrap.classList.remove('vr-audio-playing');
+                btn.classList.remove('text-emerald-300');
+                btn.classList.add('text-slate-400');
+                icon.textContent = '🔇';
+                label.textContent = 'Без аудіо';
+                bar.style.width = '0%';
+                timeEl.textContent = '—:—';
+                return;
+            }
+
+            btn.classList.remove('text-slate-400');
+            if (isPlaying) {
+                playerWrap.classList.add('vr-audio-playing');
+                btn.classList.remove('text-sky-300');
+                btn.classList.add('text-emerald-300');
+                icon.textContent = '⏸';
+                label.textContent = 'Пауза';
+            } else {
+                playerWrap.classList.remove('vr-audio-playing');
+                btn.classList.remove('text-emerald-300');
+                btn.classList.add('text-sky-300');
+                icon.textContent = '🔊';
+                label.textContent = 'Озвучити';
+            }
+
+            const cur = loadedAudioSlideIndex === currentSlideIndex ? slideAudio.currentTime : 0;
+            const dur = loadedAudioSlideIndex === currentSlideIndex && Number.isFinite(slideAudio.duration) ? slideAudio.duration : 0;
+            const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+            bar.style.width = `${pct.toFixed(1)}%`;
+            timeEl.textContent = `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`;
+        }
+
+        function stopSlideAudio() {
+            try {
+                slideAudio.pause();
+                slideAudio.currentTime = 0;
+            } catch (err) {
+                // Ігноруємо помилку скидання, якщо джерело ще не завантажено
+            }
+            updateAudioPlayerUI();
+        }
+
+        function pauseSlideAudio() {
+            if (!slideAudio.paused) {
+                slideAudio.pause();
+                updateAudioPlayerUI();
+            }
+        }
+
+        function prepareSlideAudio(index, shouldAutoPlay = false) {
+            stopSlideAudio();
+            const url = getSlideAudioUrl(index);
+            if (!url) {
+                loadedAudioSlideIndex = -1;
+                slideAudio.removeAttribute('src');
+                updateAudioPlayerUI();
+                return;
+            }
+            loadedAudioSlideIndex = index;
+            slideAudio.src = url;
+            slideAudio.load();
+            updateAudioPlayerUI();
+
+            if (shouldAutoPlay) {
+                slideAudio.play().catch(() => {
+                    showToast('Натисніть «🔊 Озвучити», щоб дозволити звук у браузері');
+                    updateAudioPlayerUI();
+                });
+            }
+        }
+
+        function toggleSlideAudio() {
+            const url = getSlideAudioUrl(currentSlideIndex);
+            if (!url) {
+                showToast('Аудіодоріжку для цього слайда ще не підключено');
+                return;
+            }
+
+            if (loadedAudioSlideIndex !== currentSlideIndex || !slideAudio.src) {
+                loadedAudioSlideIndex = currentSlideIndex;
+                slideAudio.src = url;
+                slideAudio.load();
+            }
+
+            if (slideAudio.paused || slideAudio.ended) {
+                slideAudio.play().catch(() => {
+                    showToast('Не вдалося відтворити аудіофайл. Перевірте посилання в SLIDE_AUDIO_URLS');
+                    updateAudioPlayerUI();
+                });
+            } else {
+                slideAudio.pause();
+            }
+            updateAudioPlayerUI();
+        }
+
+        function seekSlideAudio(event) {
+            const url = getSlideAudioUrl(currentSlideIndex);
+            if (!url || loadedAudioSlideIndex !== currentSlideIndex || !Number.isFinite(slideAudio.duration) || slideAudio.duration <= 0) {
+                return;
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+            slideAudio.currentTime = ratio * slideAudio.duration;
+            updateAudioPlayerUI();
+        }
+
+        function toggleAutoPlayAudio() {
+            autoPlayAudio = !autoPlayAudio;
+            const btn = document.getElementById('btn-autoplay-audio');
+            const icon = document.getElementById('autoplay-audio-icon');
+            if (btn && icon) {
+                icon.textContent = autoPlayAudio ? '🔊' : '🔇';
+                btn.classList.toggle('text-emerald-300', autoPlayAudio);
+                btn.classList.toggle('border-emerald-400/60', autoPlayAudio);
+                btn.classList.toggle('text-slate-400', !autoPlayAudio);
+            }
+            showToast(autoPlayAudio ? 'Автовідтворення аудіо при зміні слайда УВІМКНЕНО' : 'Автовідтворення аудіо ВИМКНЕНО');
+        }
+
+        slideAudio.addEventListener('timeupdate', updateAudioPlayerUI);
+        slideAudio.addEventListener('loadedmetadata', updateAudioPlayerUI);
+        slideAudio.addEventListener('durationchange', updateAudioPlayerUI);
+        slideAudio.addEventListener('canplay', updateAudioPlayerUI);
+        slideAudio.addEventListener('play', updateAudioPlayerUI);
+        slideAudio.addEventListener('pause', updateAudioPlayerUI);
+        slideAudio.addEventListener('ended', () => {
+            slideAudio.currentTime = 0;
+            updateAudioPlayerUI();
+        });
+        slideAudio.addEventListener('error', () => {
+            if (loadedAudioSlideIndex === currentSlideIndex && getSlideAudioUrl(currentSlideIndex)) {
+                showToast('Помилка завантаження аудіо для цього слайда');
+            }
+            updateAudioPlayerUI();
+        });
+
+        /* =========================================================================
+         * 3.2 СПОВІЩЕННЯ, ТАЙМЕР ВИСТУПУ, РАМКА VR, ПОВНИЙ ЕКРАН ТА ІНДИКАТОРИ
+         * ========================================================================= */
+        function showToast(msg) {
+            const toast = document.getElementById('vr-toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        function updateTimerDisplay() {
+            const el = document.getElementById('timer-display');
+            if (!el) return;
+            const mins = Math.floor(timerSeconds / 60);
+            const secs = timerSeconds % 60;
+            el.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function toggleTimer() {
+            const icon = document.getElementById('timer-icon');
+            if (timerRunning) {
+                timerRunning = false;
+                clearInterval(timerInterval);
+                if (icon) icon.textContent = '▶';
+            } else {
+                timerRunning = true;
+                if (icon) icon.textContent = '⏸';
+                timerInterval = setInterval(() => {
+                    if (timerSeconds > 0) {
+                        timerSeconds--;
+                        updateTimerDisplay();
+                    } else {
+                        clearInterval(timerInterval);
+                        timerRunning = false;
+                        if (icon) icon.textContent = '▶';
+                        showToast('Час виступу (15:00) завершено!');
+                    }
+                }, 1000);
+            }
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            timerRunning = false;
+            timerSeconds = 15 * 60;
+            const icon = document.getElementById('timer-icon');
+            if (icon) icon.textContent = '▶';
+            updateTimerDisplay();
+        }
+
+        function toggleVisorFrame() {
+            document.body.classList.toggle('visor-minimal');
+            const isMin = document.body.classList.contains('visor-minimal');
+            showToast(isMin ? 'Рамку VR-шолома мінімізовано' : 'Рамку VR-шолома увімкнено');
+        }
+
+        function toggleFullscreen() {
+            const docEl = document.documentElement;
+            const isFs = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!isFs) {
+                const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+                if (req) {
+                    req.call(docEl).catch(() => {
+                        showToast('Повноекранний режим обмежено браузером у цьому вікні');
+                    });
+                }
+            } else {
+                const exit = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exit) exit.call(document);
+            }
+        }
+
+        function renderSlideDots() {
+            const container = document.getElementById('slide-dots');
+            if (!container) return;
+            container.innerHTML = '';
+            SLIDES.forEach((s, i) => {
+                const dot = document.createElement('button');
+                dot.title = `${s.badge}: ${s.title}`;
+                dot.onclick = () => goToSlide(i);
+                dot.className = i === currentSlideIndex
+                    ? 'w-5 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)] transition-all'
+                    : 'w-2 h-2 rounded-full bg-slate-600 hover:bg-sky-300/70 transition-all';
+                container.appendChild(dot);
+            });
+        }
+
+        function updateGhostPanels(index) {
+            const ghostPrev = document.getElementById('ghost-prev');
+            const ghostNext = document.getElementById('ghost-next');
+            const prevSlideData = SLIDES[index - 1];
+            const nextSlideData = SLIDES[index + 1];
+
+            if (ghostPrev) {
+                if (prevSlideData) {
+                    ghostPrev.style.opacity = '0.72';
+                    ghostPrev.style.pointerEvents = 'auto';
+                    document.getElementById('ghost-prev-badge').textContent = prevSlideData.badge;
+                    document.getElementById('ghost-prev-title').textContent = prevSlideData.title;
+                } else {
+                    ghostPrev.style.opacity = '0';
+                    ghostPrev.style.pointerEvents = 'none';
+                }
+            }
+            if (ghostNext) {
+                if (nextSlideData) {
+                    ghostNext.style.opacity = '0.72';
+                    ghostNext.style.pointerEvents = 'auto';
+                    document.getElementById('ghost-next-badge').textContent = nextSlideData.badge;
+                    document.getElementById('ghost-next-title').textContent = nextSlideData.title;
+                } else {
+                    ghostNext.style.opacity = '0';
+                    ghostNext.style.pointerEvents = 'none';
+                }
+            }
+        }
+
+        function renderSlide(index, direction = 0) {
+            const card = document.getElementById('slide-card');
+            const slide = SLIDES[index];
+            if (!slide || !card) return;
+
+            // Автоматично зупиняємо та скидаємо аудіо попереднього слайда
+            stopSlideAudio();
+
+            // Обертаємо 3D-сферу VR-простору відповідно до номера слайда
+            targetSphereYaw = -(index * ((Math.PI * 2) / SLIDES.length));
+
+            const applyContent = () => {
+                const superTitleEl = document.getElementById('slide-super-title');
+                const badgeEl = document.getElementById('slide-badge');
+                const titleEl = document.getElementById('slide-title');
+                const sceneNameEl = document.getElementById('slide-scene-name');
+                const bodyEl = document.getElementById('slide-body');
+                const hudNumEl = document.getElementById('hud-slide-num');
+                const hudTotalEl = document.getElementById('hud-slide-total');
+
+                if (superTitleEl) {
+                    if (slide.superTitle) {
+                        superTitleEl.textContent = slide.superTitle;
+                        superTitleEl.classList.remove('hidden');
+                    } else {
+                        superTitleEl.textContent = '';
+                        superTitleEl.classList.add('hidden');
+                    }
+                }
+                if (badgeEl) badgeEl.textContent = slide.badge;
+                if (titleEl) titleEl.textContent = slide.title;
+                if (sceneNameEl) sceneNameEl.textContent = slide.sceneLabel;
+                if (bodyEl) bodyEl.innerHTML = slide.html;
+                if (hudNumEl) hudNumEl.textContent = String(index + 1).padStart(2, '0');
+                if (hudTotalEl) hudTotalEl.textContent = String(SLIDES.length).padStart(2, '0');
+
+                const prevBtn = document.getElementById('btn-prev');
+                const nextBtn = document.getElementById('btn-next');
+                if (prevBtn) prevBtn.disabled = index === 0;
+                if (nextBtn) nextBtn.disabled = index === SLIDES.length - 1;
+
+                renderSlideDots();
+                updateGhostPanels(index);
+                set3DSceneObject(slide.sceneType);
+                prepareSlideAudio(index, autoPlayAudio && direction !== 0);
+            };
+
+            if (direction !== 0) {
+                isSlideAnimating = true;
+                const exitClass = direction > 0 ? 'slide-exit-left' : 'slide-exit-right';
+                const enterClass = direction > 0 ? 'slide-enter-from-right' : 'slide-enter-from-left';
+
+                card.style.transform = '';
+                card.classList.remove('slide-dragging', 'slide-exit-left', 'slide-exit-right', 'slide-enter-from-left', 'slide-enter-from-right');
+                card.classList.add(exitClass);
+
+                setTimeout(() => {
+                    applyContent();
+                    card.classList.remove(exitClass);
+                    card.classList.add(enterClass);
+                    void card.offsetWidth; // Примусовий reflow для плавного входу зі сфери
+                    card.classList.remove(enterClass);
+                    setTimeout(() => {
+                        isSlideAnimating = false;
+                    }, 320);
+                }, 220);
+            } else {
+                applyContent();
+            }
+        }
+
+        function nextSlide() {
+            if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
+            if (currentSlideIndex < SLIDES.length - 1) {
+                currentSlideIndex++;
+                renderSlide(currentSlideIndex, 1);
+            }
+        }
+
+        function prevSlide() {
+            if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
+            if (currentSlideIndex > 0) {
+                currentSlideIndex--;
+                renderSlide(currentSlideIndex, -1);
+            }
+        }
+
+        function goToSlide(index) {
+            if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating || index === currentSlideIndex) return;
+            if (index >= 0 && index < SLIDES.length) {
+                const dir = index > currentSlideIndex ? 1 : -1;
+                currentSlideIndex = index;
+                renderSlide(currentSlideIndex, dir);
+            }
+        }
+
+        /* =========================================================================
+         * 4. ПРОСТОРОВЕ VR-ВІКНО ДЛЯ ЖИВИХ ДЕМОНСТРАЦІЙ (IFRAME) ТА ДОВІДОК XR / HARDWARE
+         * ========================================================================= */
+        function openXrInfoModal(techKey) {
+            const info = XR_TECH_INFO[techKey];
+            if (!info) return;
+
+            isXrInfoOpen = true;
+            document.getElementById('xr-modal-code').textContent = info.code;
+            document.getElementById('xr-modal-en').textContent = info.en;
+            document.getElementById('xr-modal-title').textContent = info.title;
+            document.getElementById('xr-real-pct').textContent = info.realLabel;
+            document.getElementById('xr-digital-pct').textContent = info.digitalLabel;
+            document.getElementById('xr-bar-real').style.width = `${info.realPct}%`;
+            document.getElementById('xr-bar-digital').style.width = `${info.digitalPct}%`;
+
+            const captionEl = document.getElementById('xr-bar-caption');
+            if (info.barCaption) {
+                captionEl.textContent = info.barCaption;
+                captionEl.classList.remove('hidden');
+            } else {
+                captionEl.textContent = '';
+                captionEl.classList.add('hidden');
+            }
+
+            document.getElementById('xr-modal-desc').textContent = info.desc;
+            document.getElementById('xr-modal-pto').textContent = info.pto;
+            document.getElementById('xr-info-modal').classList.remove('hidden');
+        }
+
+        function closeXrInfoModal() {
+            isXrInfoOpen = false;
+            document.getElementById('xr-info-modal').classList.add('hidden');
+        }
+
+        function openHardwareInfoModal() {
+            isHardwareInfoOpen = true;
+            document.getElementById('hardware-info-modal').classList.remove('hidden');
+        }
+
+        function closeHardwareInfoModal() {
+            isHardwareInfoOpen = false;
+            document.getElementById('hardware-info-modal').classList.add('hidden');
+        }
+
+        function openDemoModal(key, title) {
+            if (isXrInfoOpen) closeXrInfoModal();
+            if (isHardwareInfoOpen) closeHardwareInfoModal();
+            pauseSlideAudio();
+            currentDemoKey = key;
+            isDemoOpen = true;
+
+            const modal = document.getElementById('vr-demo-modal');
+            const iframe = document.getElementById('demo-iframe');
+            const placeholder = document.getElementById('demo-placeholder');
+            const extLink = document.getElementById('demo-external-link');
+            const titleEl = document.getElementById('demo-modal-title');
+            const quickInput = document.getElementById('quick-url-input');
+
+            titleEl.textContent = title || 'Жива демонстрація';
+            modal.classList.remove('hidden');
+
+            const url = (DEMO_URLS[key] || '').trim();
+            if (url) {
+                iframe.src = url;
+                iframe.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                extLink.href = url.includes('youtube.com/embed/')
+                    ? url.replace('youtube.com/embed/', 'youtube.com/watch?v=')
+                    : url;
+                extLink.classList.remove('hidden');
+            } else {
+                iframe.src = 'about:blank';
+                iframe.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                extLink.classList.add('hidden');
+                if (quickInput) quickInput.value = '';
+            }
+        }
+
+        function loadQuickUrl() {
+            const input = document.getElementById('quick-url-input');
+            const url = (input ? input.value : '').trim();
+            if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+                showToast('Введіть коректне посилання (https://...)');
+                return;
+            }
+            if (currentDemoKey) DEMO_URLS[currentDemoKey] = url;
+            const iframe = document.getElementById('demo-iframe');
+            const placeholder = document.getElementById('demo-placeholder');
+            const extLink = document.getElementById('demo-external-link');
+
+            iframe.src = url;
+            iframe.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+            extLink.href = url;
+            extLink.classList.remove('hidden');
+        }
+
+        function closeDemoModal() {
+            isDemoOpen = false;
+            const modal = document.getElementById('vr-demo-modal');
+            const iframe = document.getElementById('demo-iframe');
+            modal.classList.add('hidden');
+            iframe.src = 'about:blank';
+        }
+
+        /* =========================================================================
+         * 5. 3D-ПРОСТІР СФЕРИЧНОЇ VR-ЛАБОРАТОРІЇ НА THREE.JS
+         * ========================================================================= */
+        let scene, camera, renderer, centerHoloGroup, particlesMesh, vrSphereDomeGroup;
+        let mouseNorm = { x: 0, y: 0 };
+        let currentCamOffset = { x: 0, y: 0 };
+        let targetSphereYaw = 0;
+        let currentSphereYaw = 0;
+        let rmbDragYawOffset = 0;
+        let threeClock = null;
+
+        function initThreeScene() {
+            if (typeof THREE === 'undefined') return;
+            const canvas = document.getElementById('vr-canvas');
+            if (!canvas) return;
+
+            threeClock = new THREE.Clock();
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x030712, 0.045);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 1.8, 7.5);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+            // Освітлення VR-сцени
+            scene.add(new THREE.AmbientLight(0xbae6fd, 0.7));
+            const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.3);
+            keyLight.position.set(5, 8, 6);
+            scene.add(keyLight);
+
+            const accentLight = new THREE.PointLight(0x10b981, 1.1, 20);
+            accentLight.position.set(-5, 3, 2);
+            scene.add(accentLight);
+
+            // Голографічна підлога та стеля цифрової лабораторії
+            const floorGrid = new THREE.GridHelper(36, 36, 0x0ea5e9, 0x0f172a);
+            floorGrid.position.y = -2.6;
+            floorGrid.material.opacity = 0.45;
+            floorGrid.material.transparent = true;
+            scene.add(floorGrid);
+
+            const ceilGrid = new THREE.GridHelper(36, 24, 0x1e3a8a, 0x0f172a);
+            ceilGrid.position.y = 6.2;
+            ceilGrid.material.opacity = 0.2;
+            ceilGrid.material.transparent = true;
+            scene.add(ceilGrid);
+
+            // Внутрішня 3D-сфера VR-простору (купол + орбітальні слоти слайдів навколо користувача)
+            vrSphereDomeGroup = new THREE.Group();
+            const domeGeo = new THREE.SphereGeometry(16, 28, 18);
+            const domeMat = new THREE.MeshBasicMaterial({
+                color: 0x0ea5e9,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.11,
+                side: THREE.BackSide
+            });
+            vrSphereDomeGroup.add(new THREE.Mesh(domeGeo, domeMat));
+
+            const eqRing = new THREE.Mesh(
+                new THREE.TorusGeometry(13.5, 0.03, 10, 96),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
+            );
+            eqRing.rotation.x = Math.PI / 2;
+            eqRing.position.y = 1.2;
+            vrSphereDomeGroup.add(eqRing);
+
+            const slotMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.14
+            });
+            for (let i = 0; i < SLIDES.length; i++) {
+                const angle = (i / SLIDES.length) * Math.PI * 2;
+                const slot = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.3, 4, 2), slotMat);
+                const r = 13.2;
+                slot.position.set(Math.sin(angle) * r, 1.2, -Math.cos(angle) * r);
+                slot.lookAt(0, 1.2, 0);
+                vrSphereDomeGroup.add(slot);
+            }
+            scene.add(vrSphereDomeGroup);
+
+            // Плаваючі світлові частинки у просторі
+            const pCount = 220;
+            const pPos = new Float32Array(pCount * 3);
+            for (let i = 0; i < pCount; i++) {
+                pPos[i * 3] = (Math.random() - 0.5) * 24;
+                pPos[i * 3 + 1] = (Math.random() - 0.5) * 12 + 1;
+                pPos[i * 3 + 2] = (Math.random() - 0.5) * 18 - 2;
+            }
+            const pGeo = new THREE.BufferGeometry();
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            const pMat = new THREE.PointsMaterial({
+                color: 0x38bdf8,
+                size: 0.07,
+                transparent: true,
+                opacity: 0.65
+            });
+            particlesMesh = new THREE.Points(pGeo, pMat);
+            scene.add(particlesMesh);
+
+            // Група для змінного фонового 3D-об'єкта залежно від слайда
+            centerHoloGroup = new THREE.Group();
+            centerHoloGroup.position.set(0, 0.9, -1.8);
+            scene.add(centerHoloGroup);
+
+            window.addEventListener('resize', () => {
+                if (!camera || !renderer) return;
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function disposeGroup(group) {
+            while (group.children.length > 0) {
+                const obj = group.children[0];
+                group.remove(obj);
+                obj.traverse(child => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                        else child.material.dispose();
+                    }
+                });
+            }
+        }
+
+        function set3DSceneObject(type) {
+            if (!centerHoloGroup || typeof THREE === 'undefined') return;
+            disposeGroup(centerHoloGroup);
+
+            const wireSky = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.28 });
+            const wireEmerald = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.30 });
+            const wireAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.32 });
+
+            if (type === 'pyramid') {
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.3, 0.8, 4), wireEmerald);
+                base.position.y = -1.0;
+                const mid = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.6, 0.8, 4), wireSky);
+                mid.position.y = -0.1;
+                const top = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.1, 4), wireAmber);
+                top.position.y = 0.95;
+                centerHoloGroup.add(base, mid, top);
+            } else if (type === 'xr') {
+                const sphere = new THREE.Mesh(new THREE.SphereGeometry(2.5, 22, 16), wireSky);
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.03, 12, 64), wireEmerald);
+                ring.rotation.x = Math.PI / 2.4;
+                centerHoloGroup.add(sphere, ring);
+            } else if (type === 'cockpit') {
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 1.5), wireSky);
+                frame.position.y = -1.1;
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.7), wireAmber);
+                seat.position.set(0.6, -0.45, 0);
+                const monCenter = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.25), wireEmerald);
+                monCenter.position.set(-1.15, 0.45, 0);
+                const monL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.0), wireEmerald);
+                monL.position.set(-0.9, 0.45, 0.95);
+                monL.rotation.y = 0.45;
+                const monR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.0), wireEmerald);
+                monR.position.set(-0.9, 0.45, -0.95);
+                monR.rotation.y = -0.45;
+                const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 10, 24), wireAmber);
+                wheel.position.set(-0.35, 0.1, 0);
+                wheel.rotation.y = Math.PI / 2;
+                centerHoloGroup.add(frame, seat, monCenter, monL, monR, wheel);
+            } else if (type === 'impact' || type === 'flow') {
+                for (let i = 0; i < 3; i++) {
+                    const torus = new THREE.Mesh(new THREE.TorusGeometry(1.4 + i * 0.55, 0.025, 10, 48), i === 1 ? wireEmerald : wireSky);
+                    torus.rotation.set(i * 0.7, i * 0.9, 0);
+                    centerHoloGroup.add(torus);
+                }
+            } else {
+                const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), wireSky);
+                const orbit = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.025, 10, 64), wireEmerald);
+                orbit.rotation.x = Math.PI / 3;
+                centerHoloGroup.add(core, orbit);
+            }
+        }
+
+        function animateVR() {
+            requestAnimationFrame(animateVR);
+
+            // Автоматична пауза 3D-рендеру, коли відкрито вікно живої демонстрації
+            if (isDemoOpen || !renderer || !scene || !camera || !threeClock) return;
+
+            const dt = Math.min(threeClock.getDelta(), 0.05);
+
+            if (centerHoloGroup) {
+                centerHoloGroup.rotation.y += dt * 0.22;
+                centerHoloGroup.rotation.x = Math.sin(threeClock.elapsedTime * 0.4) * 0.08;
+            }
+            if (particlesMesh) {
+                particlesMesh.rotation.y -= dt * 0.03;
+            }
+
+            // Плавне обертання сферичного VR-купола при перегортанні або русі ПКМ
+            const desiredYaw = targetSphereYaw + rmbDragYawOffset;
+            currentSphereYaw += (desiredYaw - currentSphereYaw) * 0.08;
+            if (vrSphereDomeGroup) {
+                vrSphereDomeGroup.rotation.y = currentSphereYaw;
+            }
+
+            // М'який паралакс камери (ефект поворотів голови у VR-шоломі)
+            currentCamOffset.x += (mouseNorm.x * 0.65 - currentCamOffset.x) * 0.05;
+            currentCamOffset.y += (mouseNorm.y * 0.40 - currentCamOffset.y) * 0.05;
+
+            camera.position.x = currentCamOffset.x;
+            camera.position.y = 1.8 + currentCamOffset.y;
+            camera.lookAt(0, 0.7, -1.8);
+
+            renderer.render(scene, camera);
+        }
+
+        /* =========================================================================
+         * 6. ПОДІЇ КЛАВІАТУРИ, МИШІ (ПАРАЛАКС + ЖЕСТ ПКМ) ТА СВАЙПІВ
+         * ========================================================================= */
+        function bindInteractions() {
+            let isRmbDragging = false;
+            let rmbStartX = 0;
+            let rmbDeltaX = 0;
+
+            // Блокуємо контекстне меню, щоб права кнопка миші зручно керувала VR-сферою
+            window.addEventListener('contextmenu', (e) => {
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+                e.preventDefault();
+            });
+
+            // Початок жесту перегортання правою кнопкою миші (ПКМ)
+            window.addEventListener('mousedown', (e) => {
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating || e.button !== 2) return;
+                isRmbDragging = true;
+                rmbStartX = e.clientX;
+                rmbDeltaX = 0;
+                const card = document.getElementById('slide-card');
+                if (card) card.classList.add('slide-dragging');
+            });
+
+            // Паралакс слайда / VR-камери та живий сферичний зсув при утриманні ПКМ
+            window.addEventListener('pointermove', (e) => {
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+                mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouseNorm.y = -((e.clientY / window.innerHeight) * 2 - 1);
+
+                const card = document.getElementById('slide-card');
+                if (!card || isSlideAnimating) return;
+
+                if (isRmbDragging) {
+                    rmbDeltaX = e.clientX - rmbStartX;
+                    const clampedX = Math.max(-240, Math.min(240, rmbDeltaX));
+                    const rotY = -(clampedX / 240) * 24;
+                    const translateZ = -Math.abs(clampedX) * 0.45;
+                    card.style.transform = `translateX(${clampedX * 0.55}px) translateZ(${translateZ}px) rotateY(${rotY}deg)`;
+                    rmbDragYawOffset = (clampedX / window.innerWidth) * 0.75;
+                    return;
+                }
+
+                const rotY = mouseNorm.x * 2.2;
+                const rotX = mouseNorm.y * 1.6;
+                card.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+            });
+
+            // Завершення жесту ПКМ: перегортання вперед/назад або плавне повернення
+            const finishRmbDrag = () => {
+                if (!isRmbDragging) return;
+                isRmbDragging = false;
+                rmbDragYawOffset = 0;
+
+                const card = document.getElementById('slide-card');
+                if (card) card.classList.remove('slide-dragging');
+
+                const SWIPE_THRESHOLD = 65;
+                if (rmbDeltaX < -SWIPE_THRESHOLD && currentSlideIndex < SLIDES.length - 1) {
+                    nextSlide();
+                } else if (rmbDeltaX > SWIPE_THRESHOLD && currentSlideIndex > 0) {
+                    prevSlide();
+                } else if (card) {
+                    card.style.transform = `rotateX(${mouseNorm.y * 1.6}deg) rotateY(${mouseNorm.x * 2.2}deg)`;
+                }
+                rmbDeltaX = 0;
+            };
+
+            window.addEventListener('mouseup', (e) => {
+                if (e.button === 2) finishRmbDrag();
+            });
+            window.addEventListener('blur', finishRmbDrag);
+
+            // Керування з клавіатури
+            window.addEventListener('keydown', (e) => {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+                if (e.key === 'Escape' && isHardwareInfoOpen) {
+                    closeHardwareInfoModal();
+                    return;
+                }
+                if (e.key === 'Escape' && isXrInfoOpen) {
+                    closeXrInfoModal();
+                    return;
+                }
+                if (e.key === 'Escape' && isDemoOpen) {
+                    closeDemoModal();
+                    return;
+                }
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+
+                if (e.key === 'ArrowRight' || e.code === 'Space') {
+                    e.preventDefault();
+                    nextSlide();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    prevSlide();
+                } else if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') {
+                    toggleFullscreen();
+                }
+            });
+
+            // Сенсорні свайпи для мобільних і планшетів
+            let touchStartX = 0;
+            let touchStartY = 0;
+            window.addEventListener('touchstart', (e) => {
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || e.touches.length !== 1) return;
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }, { passive: true });
+
+            window.addEventListener('touchend', (e) => {
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+                    if (dx < 0) nextSlide();
+                    else prevSlide();
+                }
+            }, { passive: true });
+        }
+
+        /* =========================================================================
+         * 7. ЗАПУСК ДОДАТКУ ПІСЛЯ ЗАВАНТАЖЕННЯ СТОРІНКИ
+         * ========================================================================= */
+        function initBrandAssets() {
+            const euImg = document.getElementById('brand-eu-logo');
+            const tuadigImg = document.getElementById('brand-tuadig-logo');
+            const partnersImg = document.getElementById('brand-partners-strip');
+            if (euImg && BRAND_ASSETS.euLogo) euImg.src = BRAND_ASSETS.euLogo;
+            if (tuadigImg && BRAND_ASSETS.tuadigLogo) tuadigImg.src = BRAND_ASSETS.tuadigLogo;
+            if (partnersImg && BRAND_ASSETS.partnersStrip) partnersImg.src = BRAND_ASSETS.partnersStrip;
+        }
+
+        window.onload = function () {
+            initBrandAssets();
+            initThreeScene();
+            bindInteractions();
+            updateTimerDisplay();
+            renderSlide(0, 0);
+            animateVR();
+        };
+    </script>
+</body>
+</html>
