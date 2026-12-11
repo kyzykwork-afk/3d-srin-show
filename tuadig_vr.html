@@ -8,6 +8,15 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --vr-accent: #38bdf8;
+            --vr-accent-rgb: 56, 189, 248;
+            --vr-secondary: #10b981;
+            --vr-secondary-rgb: 16, 185, 129;
+            --mx: 50%;
+            --my: 50%;
+        }
+
         html, body {
             font-family: 'Inter', sans-serif;
             margin: 0;
@@ -16,14 +25,16 @@
             height: 100%;
             height: 100dvh;
             overflow: hidden;
-            background-color: #030712;
+            background-color: #020612;
             color: #f8fafc;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
         }
 
         .font-mono-hud {
             font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
         }
 
         /* Головне 3D-полотно VR-простору */
@@ -36,15 +47,48 @@
             pointer-events: none;
         }
 
-        /* Ефект лінз та віньєтування VR-шолома */
+        /* Атмосферний глибинний градієнт горизонту (підсилює 3D-сцену) */
+        #vr-ambient-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(ellipse 85% 55% at 50% 58%, rgba(var(--vr-accent-rgb), 0.14) 0%, rgba(12, 28, 58, 0.35) 45%, #020612 100%),
+                radial-gradient(circle at 20% 22%, rgba(var(--vr-secondary-rgb), 0.09) 0%, transparent 48%),
+                radial-gradient(circle at 82% 76%, rgba(56, 189, 248, 0.08) 0%, transparent 52%),
+                #020612;
+            transition: background 0.7s ease;
+        }
+
+        /* Оптична оболонка VR-шолома: м'яка кривизна лінз, віньєтування та мікро-сканлайни */
         #vr-visor-overlay {
             position: fixed;
             inset: 0;
             z-index: 5;
             pointer-events: none;
-            background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(2, 6, 23, 0.58) 88%, rgba(2, 6, 23, 0.92) 100%);
-            box-shadow: inset 0 0 85px rgba(14, 165, 233, 0.16);
-            transition: opacity 0.35s ease;
+            background:
+                radial-gradient(ellipse 92% 88% at 50% 50%,
+                    transparent 55%,
+                    rgba(2, 6, 18, 0.36) 80%,
+                    rgba(2, 6, 18, 0.84) 97%,
+                    rgba(1, 4, 12, 0.96) 100%);
+            box-shadow:
+                inset 0 0 95px rgba(var(--vr-accent-rgb), 0.15),
+                inset 0 1px 0 rgba(186, 230, 253, 0.09),
+                inset 0 -1px 0 rgba(186, 230, 253, 0.06);
+            transition: opacity 0.4s ease, box-shadow 0.6s ease;
+        }
+
+        /* Делікатна оптична дуга лінзи по краях огляду */
+        #vr-visor-overlay::before {
+            content: '';
+            position: fixed;
+            inset: 10px;
+            border-radius: 36px;
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.09);
+            box-shadow: inset 0 0 40px rgba(var(--vr-accent-rgb), 0.05);
+            pointer-events: none;
         }
 
         .vr-scanlines::after {
@@ -53,8 +97,8 @@
             inset: 0;
             background: repeating-linear-gradient(
                 to bottom,
-                rgba(56, 189, 248, 0.025) 0px,
-                rgba(56, 189, 248, 0.025) 1px,
+                rgba(186, 230, 253, 0.018) 0px,
+                rgba(186, 230, 253, 0.018) 1px,
                 transparent 1px,
                 transparent 4px
             );
@@ -62,32 +106,158 @@
         }
 
         body.visor-minimal #vr-visor-overlay,
-        body.visor-minimal .hud-corner {
-            opacity: 0.08;
+        body.visor-minimal .hud-corner,
+        body.visor-minimal #vr-azimuth-hud {
+            opacity: 0.06;
         }
 
-        /* Голографічні скляні панелі */
-        .vr-glass {
-            background: linear-gradient(145deg, rgba(10, 18, 36, 0.84), rgba(6, 11, 24, 0.92));
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(56, 189, 248, 0.32);
-            box-shadow:
-                0 25px 60px -15px rgba(0, 0, 0, 0.85),
-                0 0 32px rgba(14, 165, 233, 0.14),
-                inset 0 1px 1px rgba(255, 255, 255, 0.14);
+        /* Жива шкала азимуту (VR-компас) */
+        #vr-azimuth-hud {
+            position: fixed;
+            top: 62px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(380px, 56vw);
+            height: 20px;
+            z-index: 16;
+            pointer-events: none;
+            overflow: hidden;
+            mask-image: linear-gradient(to right, transparent 0%, black 18%, black 82%, transparent 100%);
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, black 18%, black 82%, transparent 100%);
+            opacity: 0.72;
+            transition: opacity 0.35s ease;
         }
+
+        #vr-azimuth-track {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            display: flex;
+            align-items: flex-end;
+            gap: 0;
+            white-space: nowrap;
+            will-change: transform;
+        }
+
+        .azimuth-tick {
+            width: 34px;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 2px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            color: rgba(186, 230, 253, 0.55);
+            letter-spacing: 0.04em;
+        }
+
+        .azimuth-tick-mark {
+            width: 1px;
+            height: 4px;
+            background: rgba(var(--vr-accent-rgb), 0.45);
+        }
+
+        .azimuth-tick.major .azimuth-tick-mark {
+            height: 7px;
+            background: rgba(var(--vr-accent-rgb), 0.9);
+        }
+
+        .azimuth-tick.major {
+            color: rgba(224, 242, 254, 0.85);
+            font-weight: 700;
+        }
+
+        #vr-azimuth-pointer {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 4px solid transparent;
+            border-right: 4px solid transparent;
+            border-top: 5px solid var(--vr-accent);
+            filter: drop-shadow(0 0 6px rgba(var(--vr-accent-rgb), 0.9));
+        }
+
+        @media (max-height: 760px) {
+            #vr-azimuth-hud {
+                display: none;
+            }
+        }
+
+        /* Просторове скло (Spatial Glass у стилі VisionOS + Holo-Lab) */
+        .vr-glass {
+            position: relative;
+            background:
+                radial-gradient(560px circle at var(--mx) var(--my), rgba(var(--vr-accent-rgb), 0.11), transparent 52%),
+                linear-gradient(155deg, rgba(11, 21, 44, 0.78) 0%, rgba(6, 13, 29, 0.86) 55%, rgba(4, 9, 22, 0.90) 100%);
+            backdrop-filter: blur(20px) saturate(145%);
+            -webkit-backdrop-filter: blur(20px) saturate(145%);
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.30);
+            box-shadow:
+                0 28px 70px -16px rgba(0, 0, 0, 0.88),
+                0 0 42px rgba(var(--vr-accent-rgb), 0.13),
+                inset 0 1px 0 rgba(255, 255, 255, 0.22),
+                inset 0 -1px 0 rgba(var(--vr-accent-rgb), 0.12),
+                inset 1px 0 0 rgba(255, 255, 255, 0.06);
+        }
+
+        /* Верхня світлова грань голографічного вікна */
+        .vr-glass-rim {
+            position: absolute;
+            top: 0;
+            left: 10%;
+            right: 10%;
+            height: 1.5px;
+            background: linear-gradient(90deg, transparent 0%, rgba(var(--vr-accent-rgb), 0.75) 35%, rgba(255, 255, 255, 0.85) 50%, rgba(var(--vr-secondary-rgb), 0.7) 65%, transparent 100%);
+            opacity: 0.85;
+            pointer-events: none;
+            z-index: 25;
+            transition: background 0.6s ease;
+        }
+
+        /* Кутові мікро-приціли на самій картці слайда */
+        .card-reticle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            pointer-events: none;
+            z-index: 25;
+            opacity: 0.7;
+            transition: border-color 0.5s ease;
+        }
+        .card-reticle-tl { top: 10px; left: 10px; border-top: 1.5px solid var(--vr-accent); border-left: 1.5px solid var(--vr-accent); border-top-left-radius: 6px; }
+        .card-reticle-tr { top: 10px; right: 10px; border-top: 1.5px solid var(--vr-accent); border-right: 1.5px solid var(--vr-accent); border-top-right-radius: 6px; }
+        .card-reticle-bl { bottom: 10px; left: 10px; border-bottom: 1.5px solid var(--vr-accent); border-left: 1.5px solid var(--vr-accent); border-bottom-left-radius: 6px; }
+        .card-reticle-br { bottom: 10px; right: 10px; border-bottom: 1.5px solid var(--vr-accent); border-right: 1.5px solid var(--vr-accent); border-bottom-right-radius: 6px; }
 
         .vr-hud-pill {
-            background: rgba(9, 15, 30, 0.78);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(56, 189, 248, 0.28);
+            background: linear-gradient(160deg, rgba(11, 20, 40, 0.82), rgba(6, 12, 26, 0.88));
+            backdrop-filter: blur(14px) saturate(140%);
+            -webkit-backdrop-filter: blur(14px) saturate(140%);
+            border: 1px solid rgba(148, 197, 255, 0.22);
+            box-shadow:
+                0 10px 26px -8px rgba(0, 0, 0, 0.75),
+                inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        /* Елегантна світла рамка для офіційної символіки Erasmus+ / TUADIG */
+        .vr-brand-mount {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(186, 230, 253, 0.55);
+            box-shadow:
+                0 10px 26px -8px rgba(0, 0, 0, 0.72),
+                0 0 18px rgba(var(--vr-accent-rgb), 0.16),
+                inset 0 1px 0 rgba(255, 255, 255, 1);
         }
 
         /* 3D-перспектива для просторового нахилу слайда та сферичної VR-каруселі */
         #spatial-stage {
-            perspective: 1350px;
+            perspective: 1400px;
             perspective-origin: 50% 50%;
         }
 
@@ -103,7 +273,7 @@
 
         #slide-card {
             transform-style: preserve-3d;
-            transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+            transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease, border-color 0.5s ease, box-shadow 0.5s ease;
             will-change: transform, opacity;
             z-index: 15;
         }
@@ -133,157 +303,270 @@
             transition: none !important;
         }
 
-        /* Периферійні сферичні панелі сусідніх слайдів (ефект оточення в VR-шоломі) */
+        /* Периферійні сферичні панелі сусідніх слайдів (видимі вже з xl / 1280px) */
         .vr-sphere-ghost {
             position: absolute;
             top: 50%;
-            width: 220px;
-            height: 62%;
+            width: 155px;
+            height: 60%;
             border-radius: 1.5rem;
-            background: rgba(9, 15, 30, 0.42);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            border: 1px solid rgba(56, 189, 248, 0.22);
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(56, 189, 248, 0.08);
+            background: linear-gradient(155deg, rgba(11, 21, 44, 0.50), rgba(5, 11, 24, 0.62));
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.24);
+            box-shadow:
+                0 20px 44px rgba(0, 0, 0, 0.65),
+                inset 0 1px 0 rgba(255, 255, 255, 0.14),
+                inset 0 0 24px rgba(var(--vr-accent-rgb), 0.08);
             cursor: pointer;
-            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, border-color 0.25s ease;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, border-color 0.25s ease, background 0.25s ease;
             z-index: 5;
             overflow: hidden;
         }
         .vr-sphere-ghost-left {
-            right: calc(100% + 14px);
-            transform: translateY(-50%) translateZ(-170px) rotateY(36deg) scale(0.88);
+            right: calc(100% + 18px);
+            transform-origin: right center;
+            transform: translateY(-50%) translateZ(-95px) rotateY(46deg) scale(0.9);
+            mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 48%, rgba(0, 0, 0, 0.25) 100%);
+            -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 48%, rgba(0, 0, 0, 0.25) 100%);
         }
         .vr-sphere-ghost-right {
-            left: calc(100% + 14px);
-            transform: translateY(-50%) translateZ(-170px) rotateY(-36deg) scale(0.88);
+            left: calc(100% + 18px);
+            transform-origin: left center;
+            transform: translateY(-50%) translateZ(-95px) rotateY(-46deg) scale(0.9);
+            mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 48%, rgba(0, 0, 0, 0.25) 100%);
+            -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 1) 48%, rgba(0, 0, 0, 0.25) 100%);
+        }
+        @media (min-width: 1536px) {
+            .vr-sphere-ghost {
+                width: 210px;
+                height: 64%;
+            }
+            .vr-sphere-ghost-left {
+                right: calc(100% + 22px);
+                transform: translateY(-50%) translateZ(-80px) rotateY(36deg) scale(0.92);
+            }
+            .vr-sphere-ghost-right {
+                left: calc(100% + 22px);
+                transform: translateY(-50%) translateZ(-80px) rotateY(-36deg) scale(0.92);
+            }
         }
         .vr-sphere-ghost:hover {
-            border-color: rgba(56, 189, 248, 0.65);
-            background: rgba(14, 165, 233, 0.14);
+            border-color: rgba(var(--vr-accent-rgb), 0.72);
+            background: linear-gradient(155deg, rgba(var(--vr-accent-rgb), 0.18), rgba(8, 17, 36, 0.72));
+            mask-image: none;
+            -webkit-mask-image: none;
         }
         .vr-sphere-ghost-left:hover {
-            transform: translateY(-50%) translateZ(-125px) rotateY(28deg) scale(0.93);
+            transform: translateY(-50%) translateZ(-45px) rotateY(28deg) scale(0.95);
         }
         .vr-sphere-ghost-right:hover {
-            transform: translateY(-50%) translateZ(-125px) rotateY(-28deg) scale(0.93);
+            transform: translateY(-50%) translateZ(-45px) rotateY(-28deg) scale(0.95);
         }
 
         /* Компактні крайові кнопки навігації */
         .vr-edge-nav {
-            width: 38px;
-            height: 54px;
-            border-radius: 14px;
-            background: rgba(9, 15, 30, 0.72);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(56, 189, 248, 0.32);
+            width: 40px;
+            height: 58px;
+            border-radius: 15px;
+            background: linear-gradient(160deg, rgba(11, 20, 40, 0.78), rgba(6, 12, 26, 0.86));
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.34);
             color: #bae6fd;
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: all 0.2s ease;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
         }
         .vr-edge-nav:hover:not(:disabled) {
-            background: rgba(14, 165, 233, 0.28);
-            border-color: rgba(56, 189, 248, 0.85);
+            background: rgba(var(--vr-accent-rgb), 0.24);
+            border-color: rgba(var(--vr-accent-rgb), 0.88);
             color: #ffffff;
-            transform: scale(1.08);
-            box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+            transform: translateY(-50%) scale(1.07);
+            box-shadow: 0 0 22px rgba(var(--vr-accent-rgb), 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.3);
         }
         .vr-edge-nav:active:not(:disabled) {
-            transform: scale(0.95);
+            transform: translateY(-50%) scale(0.95);
         }
         .vr-edge-nav:disabled {
-            opacity: 0.22;
+            opacity: 0.2;
             cursor: not-allowed;
         }
 
-        /* Кутові приціли VR-шолома */
+        /* Кутові приціли VR-шолома з технічними мітками */
         .hud-corner {
             position: fixed;
-            width: 28px;
-            height: 28px;
+            width: 32px;
+            height: 32px;
             z-index: 10;
             pointer-events: none;
-            opacity: 0.55;
-            transition: opacity 0.35s ease;
+            opacity: 0.58;
+            transition: opacity 0.35s ease, border-color 0.5s ease;
         }
-        .hud-corner-tl { top: 14px; left: 14px; border-top: 2px solid #38bdf8; border-left: 2px solid #38bdf8; border-top-left-radius: 8px; }
-        .hud-corner-tr { top: 14px; right: 14px; border-top: 2px solid #38bdf8; border-right: 2px solid #38bdf8; border-top-right-radius: 8px; }
-        .hud-corner-bl { bottom: 14px; left: 14px; border-bottom: 2px solid #38bdf8; border-left: 2px solid #38bdf8; border-bottom-left-radius: 8px; }
-        .hud-corner-br { bottom: 14px; right: 14px; border-bottom: 2px solid #38bdf8; border-right: 2px solid #38bdf8; border-bottom-right-radius: 8px; }
+        .hud-corner::after {
+            content: '';
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            border-radius: 9999px;
+            background: var(--vr-accent);
+            box-shadow: 0 0 8px rgba(var(--vr-accent-rgb), 0.9);
+        }
+        .hud-corner-tl { top: 12px; left: 12px; border-top: 2px solid var(--vr-accent); border-left: 2px solid var(--vr-accent); border-top-left-radius: 10px; }
+        .hud-corner-tl::after { top: 6px; left: 6px; }
+        .hud-corner-tr { top: 12px; right: 12px; border-top: 2px solid var(--vr-accent); border-right: 2px solid var(--vr-accent); border-top-right-radius: 10px; }
+        .hud-corner-tr::after { top: 6px; right: 6px; }
+        .hud-corner-bl { bottom: 12px; left: 12px; border-bottom: 2px solid var(--vr-accent); border-left: 2px solid var(--vr-accent); border-bottom-left-radius: 10px; }
+        .hud-corner-bl::after { bottom: 6px; left: 6px; }
+        .hud-corner-br { bottom: 12px; right: 12px; border-bottom: 2px solid var(--vr-accent); border-right: 2px solid var(--vr-accent); border-bottom-right-radius: 10px; }
+        .hud-corner-br::after { bottom: 6px; right: 6px; }
 
         /* Тонкий скролбар усередині слайда для малих екранів */
         .custom-scroll::-webkit-scrollbar { width: 5px; }
         .custom-scroll::-webkit-scrollbar-track { background: transparent; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 9999px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(var(--vr-accent-rgb), 0.35); border-radius: 9999px; }
 
         /* Анімація пульсації індикатора активності VR */
         @keyframes pulseGlow {
             0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
-            50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            50% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
         }
         .vr-live-dot {
-            animation: pulseGlow 2.2s infinite;
+            animation: pulseGlow 2.4s infinite;
         }
 
         /* Індикатор активного відтворення аудіосупроводу */
         @keyframes audioGlow {
-            0%, 100% { box-shadow: 0 0 8px rgba(56, 189, 248, 0.28); border-color: rgba(56, 189, 248, 0.55); }
-            50% { box-shadow: 0 0 18px rgba(16, 185, 129, 0.55); border-color: rgba(16, 185, 129, 0.85); }
+            0%, 100% { box-shadow: 0 0 10px rgba(var(--vr-accent-rgb), 0.28); border-color: rgba(var(--vr-accent-rgb), 0.55); }
+            50% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.55); border-color: rgba(16, 185, 129, 0.85); }
         }
         .vr-audio-playing {
             animation: audioGlow 1.8s ease-in-out infinite;
         }
 
-        /* Постійна плавна пульсація верхньої плашки теми */
-        @keyframes topicPulse {
-            0%, 100% {
-                transform: scale(1);
-                border-color: rgba(56, 189, 248, 0.35);
-                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 12px rgba(56, 189, 248, 0.18);
-            }
-            50% {
-                transform: scale(1.018);
-                border-color: rgba(56, 189, 248, 0.85);
-                box-shadow: 0 14px 35px -5px rgba(0, 0, 0, 0.7), 0 0 30px rgba(56, 189, 248, 0.52), inset 0 0 14px rgba(56, 189, 248, 0.16);
-            }
+        /* Спокійний голографічний світловий перелив верхньої плашки теми (без стрибків масштабу!) */
+        @keyframes holoSweep {
+            0% { transform: translateX(-120%) skewX(-24deg); opacity: 0; }
+            20% { opacity: 0.55; }
+            50% { opacity: 0.25; }
+            100% { transform: translateX(320%) skewX(-24deg); opacity: 0; }
         }
-        .vr-topic-pulse {
-            animation: topicPulse 3.2s ease-in-out infinite;
-            will-change: transform, box-shadow;
+        .vr-topic-banner {
+            position: relative;
+            overflow: hidden;
+            border-color: rgba(var(--vr-accent-rgb), 0.32);
+            box-shadow:
+                0 12px 28px -8px rgba(0, 0, 0, 0.68),
+                0 0 22px rgba(var(--vr-accent-rgb), 0.14),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            transition: border-color 0.5s ease, box-shadow 0.5s ease;
+        }
+        .vr-topic-banner::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 34%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(var(--vr-accent-rgb), 0.18), rgba(255, 255, 255, 0.12), transparent);
+            animation: holoSweep 7.5s ease-in-out infinite;
+            pointer-events: none;
         }
 
-        /* Інтерактивний фокус для плашок, які озвучуються на слайді */
-        #slide-body .rounded-2xl {
+        /* Об'ємні внутрішні голографічні картки (Z-глибина + м'який фокус) */
+        #slide-body {
+            transform-style: preserve-3d;
+        }
+
+        #slide-body .vr-card {
             position: relative;
             z-index: 1;
+            transform: translateZ(10px);
+            box-shadow:
+                0 10px 24px -12px rgba(0, 0, 0, 0.72),
+                inset 0 1px 0 rgba(255, 255, 255, 0.12);
             transition:
                 transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
                 box-shadow 0.3s ease,
                 border-color 0.3s ease,
                 opacity 0.3s ease,
-                filter 0.3s ease;
+                filter 0.3s ease,
+                background-color 0.3s ease;
             will-change: transform, opacity;
         }
 
-        #slide-body .rounded-2xl:hover {
-            transform: scale(1.018) translateY(-2px);
-            z-index: 30;
-            border-color: rgba(56, 189, 248, 0.85) !important;
-            box-shadow:
-                0 16px 32px -10px rgba(0, 0, 0, 0.85),
-                0 0 22px rgba(56, 189, 248, 0.38),
-                inset 0 1px 1px rgba(255, 255, 255, 0.22);
-            filter: brightness(1.12);
+        #slide-body .vr-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 14px;
+            right: 14px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+            pointer-events: none;
         }
 
-        /* М'яке приглушення сусідніх плашок для виведення активної тези на передній план */
-        #slide-body:has(.rounded-2xl:hover) .rounded-2xl:not(:hover) {
-            opacity: 0.62;
-            transform: scale(0.988);
+        #slide-body .vr-card:hover {
+            transform: translateZ(24px) scale(1.016) translateY(-2px);
+            z-index: 30;
+            border-color: rgba(var(--vr-accent-rgb), 0.85) !important;
+            box-shadow:
+                0 18px 34px -10px rgba(0, 0, 0, 0.85),
+                0 0 24px rgba(var(--vr-accent-rgb), 0.32),
+                inset 0 1px 0 rgba(255, 255, 255, 0.28);
+            filter: brightness(1.09);
+        }
+
+        /* М'яке приглушення сусідніх карток для виведення активної тези на передній план */
+        #slide-body:has(.vr-card:hover) .vr-card:not(:hover) {
+            opacity: 0.72;
+            transform: translateZ(4px) scale(0.992);
+        }
+
+        /* Бейджі для векторних SVG-іконок */
+        .vr-icon-badge {
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            shrink: 0;
+            flex-shrink: 0;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+
+        .vr-icon-sm {
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        /* Плавна просторова поява модальних вікон */
+        .vr-modal-backdrop {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .vr-modal-backdrop.is-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .vr-modal-panel {
+            transform: scale(0.94) translateY(12px);
+            opacity: 0;
+            transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+        }
+        .vr-modal-backdrop.is-open .vr-modal-panel {
+            transform: scale(1) translateY(0);
+            opacity: 1;
         }
 
         /* Компактна адаптація для невисоких екранів, щоб уникати скролу */
@@ -291,26 +574,26 @@
             #slide-body {
                 font-size: 0.92rem;
             }
-            #slide-body .rounded-2xl {
-                padding: 0.75rem 0.95rem !important;
+            #slide-body .vr-card {
+                padding: 0.72rem 0.92rem !important;
             }
             #slide-body h3 {
-                font-size: 0.9rem !important;
+                font-size: 0.89rem !important;
                 line-height: 1.25 !important;
             }
             #slide-body p,
             #slide-body li {
-                font-size: 0.78rem !important;
+                font-size: 0.77rem !important;
                 line-height: 1.38 !important;
             }
         }
 
         @media (max-height: 690px) {
-            #slide-body .rounded-2xl {
-                padding: 0.6rem 0.8rem !important;
+            #slide-body .vr-card {
+                padding: 0.56rem 0.78rem !important;
             }
             #slide-body h3 {
-                font-size: 0.84rem !important;
+                font-size: 0.83rem !important;
             }
             #slide-body p,
             #slide-body li {
@@ -322,20 +605,29 @@
 </head>
 <body class="relative w-full h-full">
 
+    <!-- 0. АТМОСФЕРНИЙ ГЛИБИННИЙ ФОН -->
+    <div id="vr-ambient-backdrop"></div>
+
     <!-- 1. ГОЛОВНЕ 3D-ПОЛОТНО THREE.JS -->
     <canvas id="vr-canvas"></canvas>
 
-    <!-- 2. ОПТИЧНА ОБОЛОНКА VR-ШОЛОМА -->
+    <!-- 2. ОПТИЧНА ОБОЛОНКА VR-ШОЛОМА ТА КУТОВІ ПРИЦІЛИ -->
     <div id="vr-visor-overlay" class="vr-scanlines"></div>
     <div class="hud-corner hud-corner-tl"></div>
     <div class="hud-corner hud-corner-tr"></div>
     <div class="hud-corner hud-corner-bl"></div>
     <div class="hud-corner hud-corner-br"></div>
 
+    <!-- 2.1 ЖИВА ШКАЛА АЗИМУТУ VR-ШОЛОМА -->
+    <div id="vr-azimuth-hud" aria-hidden="true">
+        <div id="vr-azimuth-pointer"></div>
+        <div id="vr-azimuth-track"></div>
+    </div>
+
     <!-- 3. ВЕРХНЯ ПАНЕЛЬ VR-ТЕЛЕМЕТРІЇ (HUD) -->
     <header class="fixed top-2.5 left-4 right-4 sm:top-3.5 sm:left-7 sm:right-7 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <!-- Лівий блок: статус проєкту та VR-сесії -->
-        <div class="vr-hud-pill px-3 py-1.5 rounded-2xl flex items-center gap-2.5 pointer-events-auto shadow-lg">
+        <div class="vr-hud-pill px-3 py-1.5 rounded-2xl flex items-center gap-2.5 pointer-events-auto">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 vr-live-dot shrink-0"></span>
             <span class="font-mono-hud text-[11px] sm:text-xs font-bold tracking-wider text-sky-300">
                 TUADIG // VR-СЕСІЯ
@@ -347,7 +639,7 @@
         </div>
 
         <!-- Центральний блок: офіційна символіка Erasmus+ ЄС / TUADIG та номер проєкту -->
-        <div class="hidden lg:flex items-center gap-2.5 bg-white/95 rounded-xl px-2.5 py-1 shadow-lg border border-sky-400/40 pointer-events-auto">
+        <div class="hidden lg:flex items-center gap-2.5 vr-brand-mount rounded-xl px-3 py-1 pointer-events-auto">
             <img id="brand-eu-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/eu-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="Co-funded by the European Union" onerror="this.style.display='none'">
             <span class="h-5 w-px bg-slate-300 shrink-0"></span>
             <span class="font-mono-hud text-[10px] sm:text-[11px] font-bold text-slate-800 whitespace-nowrap">
@@ -357,42 +649,47 @@
             <img id="brand-tuadig-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="TUADIG" onerror="this.style.display='none'">
         </div>
 
-        <!-- Правий блок: таймер виступу, перемикач рамки VR та повний екран -->
+        <!-- Правий блок: таймер виступу, автозвук, перемикач рамки VR та повний екран -->
         <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
             <!-- Таймер на 15 хвилин -->
-            <div class="vr-hud-pill px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-lg">
+            <div class="vr-hud-pill px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5">
                 <button onclick="toggleTimer()" id="timer-btn" title="Старт / пауза таймера виступу" class="font-mono-hud text-xs font-bold text-amber-300 hover:text-white transition flex items-center gap-1.5">
-                    <span id="timer-icon">▶</span>
+                    <span id="timer-icon" class="inline-flex items-center">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                    </span>
                     <span id="timer-display">15:00</span>
                 </button>
-                <button onclick="resetTimer()" title="Скинути таймер на 15:00" class="text-slate-400 hover:text-sky-300 text-xs px-1 transition">
-                    ↺
+                <button onclick="resetTimer()" title="Скинути таймер на 15:00" class="text-slate-400 hover:text-sky-300 p-0.5 transition inline-flex items-center">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
                 </button>
             </div>
 
             <!-- Перемикач автовідтворення аудіо при зміні слайда (вимкнено за замовчуванням) -->
-            <button onclick="toggleAutoPlayAudio()" id="btn-autoplay-audio" title="Автовідтворення аудіо при перемиканні слайдів (вимкнено для живого виступу)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-400 hover:text-white hover:border-sky-400/60 transition shadow-lg flex items-center gap-1">
-                <span id="autoplay-audio-icon">🔇</span>
+            <button onclick="toggleAutoPlayAudio()" id="btn-autoplay-audio" title="Автовідтворення аудіо при перемиканні слайдів (вимкнено для живого виступу)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-400 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5">
+                <span id="autoplay-audio-icon" class="inline-flex items-center">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+                </span>
                 <span class="hidden md:inline">Автозвук</span>
             </button>
 
             <!-- Перемикач ефекту рамки VR-шолома -->
-            <button onclick="toggleVisorFrame()" title="Увімкнути / мінімізувати рамку VR-шолома" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-sky-300 hover:text-white hover:border-sky-400/60 transition shadow-lg">
-                🥽 VR
+            <button onclick="toggleVisorFrame()" id="btn-visor-toggle" title="Увімкнути / мінімізувати рамку VR-шолома" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-sky-300 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="3"/><path d="M9.5 17 11 14a1.2 1.2 0 0 1 2 0l1.5 3"/><circle cx="7.5" cy="12" r="1.4"/><circle cx="16.5" cy="12" r="1.4"/></svg>
+                <span>VR</span>
             </button>
 
             <!-- Повноекранний режим -->
-            <button onclick="toggleFullscreen()" title="Повноекранний режим (клавіша F)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-200 hover:text-white hover:border-sky-400/60 transition shadow-lg">
-                ⛶
+            <button onclick="toggleFullscreen()" title="Повноекранний режим (клавіша F)" class="vr-hud-pill px-2.5 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold text-slate-200 hover:text-white hover:border-sky-400/60 transition inline-flex items-center justify-center">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
             </button>
         </div>
     </header>
 
     <!-- 4. ЦЕНТРАЛЬНА ПРОСТОРОВА СЦЕНА СЛАЙДІВ (СФЕРИЧНА VR-КАРУСЕЛЬ) -->
-    <main id="spatial-stage" class="fixed inset-0 z-10 flex flex-col items-center justify-center gap-2 px-12 sm:px-16 pt-14 sm:pt-16 pb-20 sm:pb-24 pointer-events-none">
+    <main id="spatial-stage" class="fixed inset-0 z-10 flex flex-col items-center justify-center gap-2 px-12 sm:px-16 pt-16 sm:pt-[4.6rem] pb-20 sm:pb-24 pointer-events-none">
         <!-- Постійна тема виступу над вікном слайдів -->
-        <div class="vr-hud-pill vr-topic-pulse w-full max-w-6xl px-4 py-1.5 sm:px-6 sm:py-2 rounded-2xl border-sky-400/35 shadow-xl text-center pointer-events-auto shrink-0">
-            <p class="text-xs sm:text-sm lg:text-[15px] font-bold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-sky-200 via-white to-emerald-200 leading-snug">
+        <div class="vr-hud-pill vr-topic-banner w-full max-w-6xl px-4 py-1.5 sm:px-6 sm:py-2 rounded-2xl text-center pointer-events-auto shrink-0">
+            <p class="text-xs sm:text-sm lg:text-[15px] font-bold tracking-wide text-slate-100 leading-snug">
                 Сучасні симуляційні технології та можливості їх впровадження в освітній процес
             </p>
         </div>
@@ -400,15 +697,25 @@
         <!-- 3D-трек сферичної VR-каруселі з бічними периферійними слайдами -->
         <div id="vr-sphere-track" class="pointer-events-none">
             <!-- Лівий сусідній слайд на сфері -->
-            <button id="ghost-prev" onclick="prevSlide()" title="Попередній слайд" class="vr-sphere-ghost vr-sphere-ghost-left hidden 2xl:flex flex-col justify-between p-4 text-left pointer-events-auto">
-                <span id="ghost-prev-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold">SLIDE 00</span>
-                <span id="ghost-prev-title" class="text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
-                <span class="font-mono-hud text-[10px] text-sky-300/80">◀ НАЗАД</span>
+            <button id="ghost-prev" onclick="prevSlide()" title="Попередній слайд" class="vr-sphere-ghost vr-sphere-ghost-left hidden xl:flex flex-col justify-between p-3.5 2xl:p-4 text-left pointer-events-auto">
+                <span id="ghost-prev-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold tracking-wider">SLIDE 00</span>
+                <span id="ghost-prev-title" class="text-[11px] 2xl:text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
+                <span class="font-mono-hud text-[10px] text-sky-300/85 inline-flex items-center gap-1">
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                    НАЗАД
+                </span>
             </button>
 
             <section id="slide-card" class="vr-glass w-full max-w-6xl max-h-[calc(100dvh-13.5rem)] rounded-3xl p-3.5 sm:p-5 pointer-events-auto flex flex-col overflow-hidden">
+                <!-- Світлова верхня грань і кутові голографічні мітки -->
+                <div class="vr-glass-rim" aria-hidden="true"></div>
+                <span class="card-reticle card-reticle-tl" aria-hidden="true"></span>
+                <span class="card-reticle card-reticle-tr" aria-hidden="true"></span>
+                <span class="card-reticle card-reticle-bl" aria-hidden="true"></span>
+                <span class="card-reticle card-reticle-br" aria-hidden="true"></span>
+
                 <!-- Шапка слайда -->
-                <div class="flex items-start sm:items-center justify-between gap-3 border-b border-sky-400/20 pb-2.5 mb-1.5 shrink-0">
+                <div class="relative z-10 flex items-start sm:items-center justify-between gap-3 border-b border-sky-400/20 pb-2.5 mb-1.5 shrink-0">
                     <div class="flex flex-col gap-1 min-w-0 flex-1">
                         <div id="slide-super-title" class="hidden text-[11px] sm:text-xs font-semibold tracking-wide text-sky-300 leading-snug"></div>
                         <div class="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -425,10 +732,12 @@
                     <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                         <div id="slide-audio-player" class="vr-hud-pill px-2.5 py-1 rounded-xl flex items-center gap-2 transition">
                             <button onclick="toggleSlideAudio()" id="btn-slide-audio" title="Озвучити поточний слайд" class="font-mono-hud text-[11px] font-bold text-sky-300 hover:text-white transition flex items-center gap-1.5 shrink-0">
-                                <span id="slide-audio-icon">🔊</span>
+                                <span id="slide-audio-icon" class="inline-flex items-center">
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                                </span>
                                 <span id="slide-audio-label">Озвучити</span>
                             </button>
-                            <div onclick="seekSlideAudio(event)" id="slide-audio-bar-wrap" title="Перемотати аудіо" class="hidden sm:block w-16 md:w-20 h-1.5 rounded-full bg-slate-800 border border-slate-700/80 overflow-hidden cursor-pointer shrink-0">
+                            <div onclick="seekSlideAudio(event)" id="slide-audio-bar-wrap" title="Перемотати аудіо" class="hidden sm:block w-16 md:w-20 h-1.5 rounded-full bg-slate-800/90 border border-slate-700/80 overflow-hidden cursor-pointer shrink-0">
                                 <div id="slide-audio-progress" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
                             </div>
                             <span id="slide-audio-time" class="hidden sm:inline font-mono-hud text-[10px] text-slate-400 tabular-nums shrink-0">
@@ -437,37 +746,40 @@
                         </div>
 
                         <span id="slide-scene-tag" class="hidden md:inline-flex items-center gap-1.5 font-mono-hud text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 px-2.5 py-1 rounded-xl shrink-0">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <span id="slide-scene-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
                             <span id="slide-scene-name">3D-СЦЕНА</span>
                         </span>
                     </div>
                 </div>
 
                 <!-- Контент поточного слайда -->
-                <div id="slide-body" class="flex-1 overflow-y-auto custom-scroll px-2 sm:px-4 py-2 sm:py-3"></div>
+                <div id="slide-body" class="relative z-10 flex-1 overflow-y-auto custom-scroll px-2 sm:px-4 py-2 sm:py-3"></div>
             </section>
 
             <!-- Правий сусідній слайд на сфері -->
-            <button id="ghost-next" onclick="nextSlide()" title="Наступний слайд" class="vr-sphere-ghost vr-sphere-ghost-right hidden 2xl:flex flex-col justify-between p-4 text-right pointer-events-auto">
-                <span id="ghost-next-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold">SLIDE 02</span>
-                <span id="ghost-next-title" class="text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
-                <span class="font-mono-hud text-[10px] text-sky-300/80">ДАЛІ ▶</span>
+            <button id="ghost-next" onclick="nextSlide()" title="Наступний слайд" class="vr-sphere-ghost vr-sphere-ghost-right hidden xl:flex flex-col justify-between p-3.5 2xl:p-4 text-right pointer-events-auto">
+                <span id="ghost-next-badge" class="font-mono-hud text-[10px] text-sky-400 font-bold tracking-wider">SLIDE 02</span>
+                <span id="ghost-next-title" class="text-[11px] 2xl:text-xs font-bold text-slate-300 leading-snug line-clamp-4"></span>
+                <span class="font-mono-hud text-[10px] text-sky-300/85 inline-flex items-center justify-end gap-1">
+                    ДАЛІ
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
             </button>
         </div>
     </main>
 
     <!-- 5. КРАЙОВІ КНОПКИ НАВІГАЦІЇ ТА НИЖНЯ ПАНЕЛЬ ІНДИКАТОРІВ -->
     <button id="btn-prev" onclick="prevSlide()" title="Попередній слайд (←)" class="vr-edge-nav fixed left-2 sm:left-3.5 top-1/2 -translate-y-1/2 z-20">
-        <span class="text-sm font-bold">◀</span>
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
 
     <button id="btn-next" onclick="nextSlide()" title="Наступний слайд (→ або Пробіл)" class="vr-edge-nav fixed right-2 sm:right-3.5 top-1/2 -translate-y-1/2 z-20">
-        <span class="text-sm font-bold">▶</span>
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
     </button>
 
     <footer class="fixed bottom-2 left-4 right-4 sm:bottom-2.5 sm:left-7 sm:right-7 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
         <!-- Верхній рядок: панель індикаторів слайдів -->
-        <div class="vr-hud-pill px-3.5 py-1 rounded-2xl flex items-center gap-3 pointer-events-auto shadow-lg">
+        <div class="vr-hud-pill px-3.5 py-1 rounded-2xl flex items-center gap-3 pointer-events-auto">
             <div id="slide-dots" class="flex items-center gap-1.5"></div>
             <span class="hidden md:inline text-slate-600">|</span>
             <span class="hidden md:inline font-mono-hud text-[10px] text-slate-400">
@@ -475,8 +787,8 @@
             </span>
         </div>
 
-        <!-- Нижній рядок: офіційна смужка партнерів проєкту TUADIG -->
-        <div class="bg-white/95 rounded-xl px-3 py-1 shadow-xl border border-sky-400/35 max-w-4xl w-full flex justify-center pointer-events-auto transition-transform duration-300 hover:scale-[1.04]">
+        <!-- Нижній рядок: офіційна смужка партнерів проєкту TUADIG (компактно підігнана під ширину логотипів) -->
+        <div class="vr-brand-mount rounded-xl px-3.5 py-1 w-fit max-w-[min(92vw,720px)] flex justify-center pointer-events-auto transition-transform duration-300 hover:scale-[1.03]">
             <img id="brand-partners-strip" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/partners-strip.png" class="h-6 sm:h-7 md:h-8 w-auto max-w-full object-contain" alt="Партнери проєкту TUADIG" onerror="this.style.display='none'; this.parentElement.style.display='none'">
         </div>
 
@@ -486,25 +798,27 @@
         </div>
     </footer>
 
-    <!-- Підпис автора у правому нижньому куті для широких екранів (xl і вище) -->
-    <div class="hidden xl:block fixed bottom-3 right-8 z-20 max-w-[230px] text-right text-[9px] text-slate-400/75 font-medium leading-tight pointer-events-none">
+    <!-- Підпис автора у правому нижньому куті для широких екранів (xl і вище, без перекриття зі смужкою партнерів) -->
+    <div class="hidden xl:block fixed bottom-3 right-8 z-20 max-w-[215px] text-right text-[9px] text-slate-400/80 font-medium leading-tight pointer-events-none">
         Доповідь та матеріали підготував Кизик Дмитро Олександрович, КЗО «АЦППРК» ДОР, для проєкту Erasmus+ TUADIG (№ 101241997), 2026 р.
     </div>
 
     <!-- 6. ПРОСТОРОВЕ VR-ВІКНО ДЛЯ ЖИВИХ ДЕМОНСТРАЦІЙ (IFRAME) -->
-    <div id="vr-demo-modal" class="hidden fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md p-2 sm:p-5 flex flex-col">
-        <div class="vr-glass flex-1 rounded-3xl overflow-hidden flex flex-col border-sky-400/50 shadow-2xl">
+    <div id="vr-demo-modal" class="vr-modal-backdrop fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md p-2 sm:p-5 flex flex-col">
+        <div class="vr-modal-panel vr-glass flex-1 rounded-3xl overflow-hidden flex flex-col border-sky-400/50 shadow-2xl">
             <div class="px-4 py-2.5 bg-slate-900/90 border-b border-sky-400/25 flex items-center justify-between gap-3 shrink-0">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 vr-live-dot shrink-0"></span>
                     <h2 id="demo-modal-title" class="text-xs sm:text-sm font-bold text-white truncate">Жива демонстрація</h2>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <a id="demo-external-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/40 font-mono-hud text-[11px] font-bold transition">
-                        ↗ Нова вкладка
+                    <a id="demo-external-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/40 font-mono-hud text-[11px] font-bold transition inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        <span>Нова вкладка</span>
                     </a>
-                    <button onclick="closeDemoModal()" class="px-3 py-1.5 rounded-xl bg-rose-500/85 hover:bg-rose-500 text-white font-mono-hud text-[11px] font-bold transition shadow">
-                        ✕ Згорнути в VR
+                    <button onclick="closeDemoModal()" class="px-3 py-1.5 rounded-xl bg-rose-500/85 hover:bg-rose-500 text-white font-mono-hud text-[11px] font-bold transition shadow inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        <span>Згорнути в VR</span>
                     </button>
                 </div>
             </div>
@@ -513,7 +827,9 @@
                 <iframe id="demo-iframe" src="about:blank" class="hidden w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
 
                 <div id="demo-placeholder" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-4">
-                    <div class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-2xl">🔗</div>
+                    <div class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-300">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                    </div>
                     <div class="space-y-1 max-w-md">
                         <h3 class="text-base font-bold text-white">Посилання на демонстрацію ще не задано</h3>
                         <p class="text-xs text-slate-400">Вставте URL сторінки GitHub Pages нижче, щоб відкрити її прямо у VR-вікні.</p>
@@ -530,8 +846,9 @@
     </div>
 
     <!-- 6.1 ІНФОРМАЦІЙНА ДОВІДКА ПО ТЕХНОЛОГІЯХ XR (МОДАЛЬНЕ ВІКНО) -->
-    <div id="xr-info-modal" onclick="if (event.target === this) closeXrInfoModal()" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
-        <div class="vr-glass w-full max-w-xl rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-4">
+    <div id="xr-info-modal" onclick="if (event.target === this) closeXrInfoModal()" class="vr-modal-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
+        <div class="vr-modal-panel vr-glass w-full max-w-xl rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-4">
+            <div class="vr-glass-rim" aria-hidden="true"></div>
             <!-- Заголовок модального вікна -->
             <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-3">
                 <div class="space-y-1 min-w-0">
@@ -543,16 +860,22 @@
                         Доповнена реальність
                     </h3>
                 </div>
-                <button onclick="closeXrInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center text-sm font-bold shrink-0">
-                    ✕
+                <button onclick="closeXrInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
 
             <!-- Прогрес-бар співвідношення реального та цифрового середовища -->
             <div class="rounded-2xl bg-slate-900/80 border border-slate-700/80 p-3.5 space-y-2">
                 <div class="flex items-center justify-between text-[11px] font-mono-hud font-bold">
-                    <span class="text-emerald-300">🌍 Реальний світ: <span id="xr-real-pct">90%</span></span>
-                    <span class="text-sky-300">Цифрове середовище: <span id="xr-digital-pct">10%</span> 💠</span>
+                    <span class="text-emerald-300 inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                        Реальний світ: <span id="xr-real-pct">90%</span>
+                    </span>
+                    <span class="text-sky-300 inline-flex items-center gap-1.5">
+                        Цифрове середовище: <span id="xr-digital-pct">10%</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                    </span>
                 </div>
                 <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex border border-slate-700">
                     <div id="xr-bar-real" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 90%"></div>
@@ -570,7 +893,8 @@
             <!-- Застосування в аграрній ПТО -->
             <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3.5 space-y-1.5">
                 <span class="font-mono-hud text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
-                    <span>🚜</span> Застосування в аграрній ПТО
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="18" cy="18" r="2"/><path d="M5 13V7h6l2 4h5a2 2 0 0 1 2 2v3h-1"/><path d="M11 17h5"/></svg>
+                    Застосування в аграрній ПТО
                 </span>
                 <p id="xr-modal-pto" class="text-xs sm:text-sm text-emerald-100 leading-relaxed"></p>
             </div>
@@ -578,8 +902,9 @@
     </div>
 
     <!-- 6.2 ІНФОРМАЦІЙНА ДОВІДКА ПО ВИДАХ АПАРАТНИХ ПЛАТФОРМ (МОДАЛЬНЕ ВІКНО) -->
-    <div id="hardware-info-modal" onclick="if (event.target === this) closeHardwareInfoModal()" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
-        <div class="vr-glass w-full max-w-2xl max-h-[90dvh] overflow-y-auto custom-scroll rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-3.5">
+    <div id="hardware-info-modal" onclick="if (event.target === this) closeHardwareInfoModal()" class="vr-modal-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
+        <div class="vr-modal-panel vr-glass w-full max-w-2xl max-h-[90dvh] overflow-y-auto custom-scroll rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-3.5">
+            <div class="vr-glass-rim" aria-hidden="true"></div>
             <!-- Заголовок модального вікна -->
             <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-3">
                 <div class="space-y-1 min-w-0">
@@ -590,8 +915,8 @@
                         Класифікація апаратних симуляторів
                     </h3>
                 </div>
-                <button onclick="closeHardwareInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center text-sm font-bold shrink-0">
-                    ✕
+                <button onclick="closeHardwareInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
 
@@ -599,8 +924,9 @@
             <div class="space-y-2.5">
                 <!-- Картка 1: Настільні / компактні -->
                 <div class="rounded-2xl bg-slate-900/80 border border-sky-400/30 p-3.5 space-y-1">
-                    <h4 class="text-xs sm:text-sm font-bold text-sky-300 leading-snug">
-                        🖥️ Настільні / компактні (Desktop)
+                    <h4 class="text-xs sm:text-sm font-bold text-sky-300 leading-snug flex items-center gap-2">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        <span>Настільні / компактні (Desktop)</span>
                     </h4>
                     <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
                         Базовий набір органів керування (кермо, педалі, джойстик або пульт дрона), підключений до ПК. Мобільність, мінімальні вимоги до приміщення та найнижча вартість.
@@ -609,8 +935,9 @@
 
                 <!-- Картка 2: Статичні платформи -->
                 <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-3.5 space-y-1">
-                    <h4 class="text-xs sm:text-sm font-bold text-emerald-300 leading-snug">
-                        🚜 Статичні платформи (Fixed-base / Кокпіти)
+                    <h4 class="text-xs sm:text-sm font-bold text-emerald-300 leading-snug flex items-center gap-2">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="18" cy="18" r="2"/><path d="M5 13V7h6l2 4h5a2 2 0 0 1 2 2v3h-1"/><path d="M11 17h5"/></svg>
+                        <span>Статичні платформи (Fixed-base / Кокпіти)</span>
                     </h4>
                     <p class="text-xs sm:text-[13px] text-slate-100 leading-relaxed">
                         Нерухома силова рама з ергономічним кріслом і повним комплектом органів керування (як у нашій 3D-моделі Agro 4.0). Оптимальний баланс реалістичності, надійності та вартості для закладів ПТО.
@@ -619,8 +946,9 @@
 
                 <!-- Картка 3: Динамічні платформи -->
                 <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 space-y-1">
-                    <h4 class="text-xs sm:text-sm font-bold text-amber-300 leading-snug">
-                        ⚡ Динамічні платформи (Motion: 2DOF / 3DOF / 6DOF)
+                    <h4 class="text-xs sm:text-sm font-bold text-amber-300 leading-snug flex items-center gap-2">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>Динамічні платформи (Motion: 2DOF / 3DOF / 6DOF)</span>
                     </h4>
                     <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
                         Кабіна на електромеханічних чи гідравлічних приводах, що фізично відтворюють нахили на схилах, вібрацію, нерівності поля та прискорення. Максимальний реалізм, але вища вартість і складність обслуговування.
@@ -631,7 +959,8 @@
             <!-- Нижня плашка про типи візуалізації -->
             <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-3.5 space-y-1">
                 <span class="font-mono-hud text-[11px] uppercase tracking-wider text-indigo-300 font-bold flex items-center gap-1.5">
-                    <span>👁️</span> Типи візуалізації
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    Типи візуалізації
                 </span>
                 <p class="text-xs sm:text-[13px] text-indigo-100 leading-relaxed">
                     Кожна платформа може працювати з екранним відображенням (1–3 широкоформатні монітори / проєктори) або з VR-шоломом (природний огляд 360°, зручний для контролю задньої навіски та реверсу з причепом).
@@ -670,7 +999,6 @@
 
         /* =========================================================================
          * 1.05 НАЛАШТУВАННЯ АУДІОСУПРОВОДУ ДЛЯ КОЖНОГО СЛАЙДА (MP3 / GITHUB PAGES)
-         * Вставте прямі посилання або відносні шляхи, напр. 'audio/slide01.mp3'
          * ========================================================================= */
         const SLIDE_AUDIO_URLS = {
             slide01: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s1.mp3',
@@ -684,6 +1012,52 @@
             slide09: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s9.mp3',
             slide10: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s10.mp3',
             slide11: 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/mp3/s11.mp3'
+        };
+
+        /* =========================================================================
+         * 1.08 КОЛЬОРОВІ НАСТРОЇ 3D-СЦЕНИ ТА HUD ДЛЯ КОЖНОГО ТИПУ СЛАЙДА
+         * ========================================================================= */
+        const SCENE_THEMES = {
+            pillars: { accentHex: 0x38bdf8, accentCss: '#38bdf8', accentRgb: '56, 189, 248', secHex: 0x10b981, secCss: '#10b981', secRgb: '16, 185, 129' },
+            pyramid: { accentHex: 0xf59e0b, accentCss: '#f59e0b', accentRgb: '245, 158, 11', secHex: 0x38bdf8, secCss: '#38bdf8', secRgb: '56, 189, 248' },
+            compare: { accentHex: 0x06b6d4, accentCss: '#06b6d4', accentRgb: '6, 182, 212', secHex: 0x38bdf8, secCss: '#38bdf8', secRgb: '56, 189, 248' },
+            demos:   { accentHex: 0x10b981, accentCss: '#10b981', accentRgb: '16, 185, 129', secHex: 0x38bdf8, secCss: '#38bdf8', secRgb: '56, 189, 248' },
+            xr:      { accentHex: 0x38bdf8, accentCss: '#38bdf8', accentRgb: '56, 189, 248', secHex: 0x818cf8, secCss: '#818cf8', secRgb: '129, 140, 248' },
+            cockpit: { accentHex: 0xf59e0b, accentCss: '#f59e0b', accentRgb: '245, 158, 11', secHex: 0x10b981, secCss: '#10b981', secRgb: '16, 185, 129' },
+            flow:    { accentHex: 0x14b8a6, accentCss: '#14b8a6', accentRgb: '20, 184, 166', secHex: 0x38bdf8, secCss: '#38bdf8', secRgb: '56, 189, 248' },
+            impact:  { accentHex: 0x10b981, accentCss: '#10b981', accentRgb: '16, 185, 129', secHex: 0x38bdf8, secCss: '#38bdf8', secRgb: '56, 189, 248' }
+        };
+
+        /* =========================================================================
+         * 1.09 ВЕКТОРНІ SVG-ІКОНКИ ДЛЯ ГОЛОГРАФІЧНОГО ІНТЕРФЕЙСУ (ЗАМІСТЬ ЕМОДЗІ)
+         * ========================================================================= */
+        const ICONS = {
+            play:      '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>',
+            pause:     '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+            volOn:     '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+            volOff:    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>',
+            cog:       '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
+            compass:   '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+            vr:        '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="3"/><path d="M9.5 17 11 14a1.2 1.2 0 0 1 2 0l1.5 3"/><circle cx="7.5" cy="12" r="1.4"/><circle cx="16.5" cy="12" r="1.4"/></svg>',
+            bulb:      '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>',
+            film:      '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>',
+            bolt:      '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+            globe:     '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>',
+            shield:    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+            video:     '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
+            tractor:   '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="18" cy="18" r="2"/><path d="M5 13V7h6l2 4h5a2 2 0 0 1 2 2v3h-1"/><path d="M11 17h5"/></svg>',
+            drone:     '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="m4 4 5 5"/><path d="m20 4-5 5"/><path d="m4 20 5-5"/><path d="m20 20-5-5"/><circle cx="4" cy="4" r="2"/><circle cx="20" cy="4" r="2"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="20" r="2"/></svg>',
+            monitor:   '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+            info:      '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+            target:    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+            clock:     '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+            cube:      '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+            activity:  '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+            signal:    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
+            leaf:      '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+            rocket:    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
+            layers:    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+            pointer:   '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="m5.1 8-2.9-.8"/><path d="M14 4.1 12 6"/><path d="m6 12-1.9 2"/></svg>'
         };
 
         /* =========================================================================
@@ -756,9 +1130,9 @@
                             Модернізація аграрної професійної освіти у проєкті <span class="text-sky-300 font-semibold">TUADIG</span> базується на чіткому розмежуванні та синергії трьох ключових складових:
                         </p>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/40 p-4 space-y-2">
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/70 border border-sky-400/35 p-4 space-y-2">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xl">⚙️</span>
+                                    <span class="vr-icon-badge bg-sky-500/15 border border-sky-400/35 text-sky-300">${ICONS.cog}</span>
                                     <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 font-bold">ЧИМ навчаємо?</span>
                                 </div>
                                 <h3 class="text-sm sm:text-base font-bold text-white">Симуляційні технології</h3>
@@ -767,9 +1141,9 @@
                                 </p>
                             </div>
 
-                            <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-4 space-y-2">
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-indigo-500/12 to-slate-900/70 border border-indigo-400/35 p-4 space-y-2">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xl">🧭</span>
+                                    <span class="vr-icon-badge bg-indigo-500/15 border border-indigo-400/35 text-indigo-300">${ICONS.compass}</span>
                                     <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold">ЯК навчаємо?</span>
                                 </div>
                                 <h3 class="text-sm sm:text-base font-bold text-white">Симуляційна педагогіка</h3>
@@ -778,9 +1152,9 @@
                                 </p>
                             </div>
 
-                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-4 space-y-2">
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/12 to-slate-900/70 border border-emerald-400/35 p-4 space-y-2">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xl">🥽</span>
+                                    <span class="vr-icon-badge bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">${ICONS.vr}</span>
                                     <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">РЕЗУЛЬТАТ</span>
                                 </div>
                                 <h3 class="text-sm sm:text-base font-bold text-white">Імерсивне навчання</h3>
@@ -789,8 +1163,8 @@
                                 </p>
                             </div>
                         </div>
-                        <div class="rounded-2xl bg-slate-900/70 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-2.5">
-                            <span class="text-base">💡</span>
+                        <div class="vr-card rounded-2xl bg-slate-900/72 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-3">
+                            <span class="vr-icon-sm bg-sky-500/15 border border-sky-400/30 text-sky-300">${ICONS.bulb}</span>
                             <span>Фокус цієї доповіді — спектр <strong>симуляційних технологій</strong>: від доступних уже сьогодні екранних рішень до апаратних комплексів майбутнього.</span>
                         </div>
                     </div>
@@ -802,42 +1176,53 @@
                 sceneType: 'pyramid',
                 sceneLabel: '3D-ПІРАМІДА РІВНІВ',
                 html: `
-                    <div class="space-y-3">
+                    <div class="space-y-2.5">
                         <p class="text-xs sm:text-sm text-slate-300">
                             Впровадження симуляцій не вимагає миттєвого багатомільйонного бюджету — це послідовний рух від базових цифрових рішень до професійних комплексів:
                         </p>
-                        <div class="space-y-2.5">
-                            <div class="rounded-2xl bg-gradient-to-r from-amber-500/15 to-slate-900/70 border border-amber-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="flex flex-col items-center gap-1.5">
+                            <!-- Верхівка піраміди: Рівень 3 -->
+                            <div class="vr-card w-full md:w-[76%] rounded-2xl bg-gradient-to-r from-amber-500/16 via-amber-500/8 to-slate-900/75 border border-amber-400/45 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div class="space-y-1">
                                     <div class="flex items-center gap-2">
-                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/25 text-amber-300">РІВЕНЬ 3</span>
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/25 text-amber-300 border border-amber-400/30">РІВЕНЬ 3</span>
                                         <h3 class="font-bold text-white text-sm sm:text-[15px]">Апаратно-програмні комплекси</h3>
                                     </div>
                                     <p class="text-xs sm:text-[13px] text-slate-300">Фізичні симулятори тракторів із реальними органами керування (Force Feedback) та симулятори агродронів.</p>
                                 </div>
-                                <span class="font-mono-hud text-[11px] text-amber-300 shrink-0">Вектор TUADIG</span>
+                                <span class="font-mono-hud text-[11px] text-amber-300 shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/25">Вектор TUADIG</span>
                             </div>
 
-                            <div class="rounded-2xl bg-gradient-to-r from-indigo-500/15 to-slate-900/70 border border-indigo-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="hidden sm:flex items-center justify-center h-2.5 text-sky-400/60" aria-hidden="true">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m18 15-6-6-6 6"/></svg>
+                            </div>
+
+                            <!-- Середній рівень: Рівень 2 -->
+                            <div class="vr-card w-full md:w-[88%] rounded-2xl bg-gradient-to-r from-indigo-500/16 via-indigo-500/8 to-slate-900/75 border border-indigo-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div class="space-y-1">
                                     <div class="flex items-center gap-2">
-                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-500/25 text-indigo-300">РІВЕНЬ 2</span>
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/25 text-indigo-300 border border-indigo-400/30">РІВЕНЬ 2</span>
                                         <h3 class="font-bold text-white text-sm sm:text-[15px]">Імерсивні середовища (XR / VR / 360°)</h3>
                                     </div>
                                     <p class="text-xs sm:text-[13px] text-slate-300">Віртуальні тури навчальними майстернями, інтерактивні кабіни техніки та сценарії з охорони праці.</p>
                                 </div>
-                                <span class="font-mono-hud text-[11px] text-indigo-300 shrink-0">Етап занурення</span>
+                                <span class="font-mono-hud text-[11px] text-indigo-300 shrink-0 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-400/25">Етап занурення</span>
                             </div>
 
-                            <div class="rounded-2xl bg-gradient-to-r from-emerald-500/15 to-slate-900/70 border border-emerald-400/45 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="hidden sm:flex items-center justify-center h-2.5 text-emerald-400/60" aria-hidden="true">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m18 15-6-6-6 6"/></svg>
+                            </div>
+
+                            <!-- Основа піраміди: Рівень 1 -->
+                            <div class="vr-card w-full rounded-2xl bg-gradient-to-r from-emerald-500/16 via-emerald-500/8 to-slate-900/75 border border-emerald-400/45 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div class="space-y-1">
                                     <div class="flex items-center gap-2">
-                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300">РІВЕНЬ 1</span>
+                                        <span class="font-mono-hud text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">РІВЕНЬ 1</span>
                                         <h3 class="font-bold text-white text-sm sm:text-[15px]">Екранні цифрові симуляції (Screen-Based)</h3>
                                     </div>
                                     <p class="text-xs sm:text-[13px] text-slate-300">Інтерактивні 2D- та 3D-тренажери у браузері ПК та смартфона, доступні без спеціального обладнання.</p>
                                 </div>
-                                <span class="font-mono-hud text-[11px] text-emerald-300 shrink-0">Доступно вже сьогодні</span>
+                                <span class="font-mono-hud text-[11px] text-emerald-300 shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/25">Доступно вже сьогодні</span>
                             </div>
                         </div>
                     </div>
@@ -851,31 +1236,34 @@
                 html: `
                     <div class="space-y-3.5">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            <div class="rounded-2xl bg-slate-900/75 border border-slate-700 p-4 space-y-2.5">
-                                <div class="flex items-center gap-2 text-slate-400 font-bold text-xs sm:text-sm uppercase tracking-wider">
-                                    <span>🎬</span> Звичайна анімація / відео
+                            <div class="vr-card rounded-2xl bg-slate-900/75 border border-slate-700/90 p-4 space-y-2.5">
+                                <div class="flex items-center gap-2.5 text-slate-400 font-bold text-xs sm:text-sm uppercase tracking-wider">
+                                    <span class="vr-icon-sm bg-slate-800 border border-slate-700 text-slate-400">${ICONS.film}</span>
+                                    <span>Звичайна анімація / відео</span>
                                 </div>
                                 <ul class="space-y-2 text-xs sm:text-[13px] text-slate-300">
-                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Пасивний перегляд послідовності дій.</li>
-                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Неможливо перевірити розуміння алгоритму учнем.</li>
-                                    <li class="flex items-start gap-2"><span class="text-rose-400">✕</span> Однаковий лінійний сценарій під час кожного перегляду.</li>
+                                    <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">✕</span> Пасивний перегляд послідовності дій.</li>
+                                    <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">✕</span> Неможливо перевірити розуміння алгоритму учнем.</li>
+                                    <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">✕</span> Однаковий лінійний сценарій під час кожного перегляду.</li>
                                 </ul>
                             </div>
 
-                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/50 p-4 space-y-2.5">
-                                <div class="flex items-center gap-2 text-sky-300 font-bold text-xs sm:text-sm uppercase tracking-wider">
-                                    <span>⚡</span> Екранна 3D-симуляція
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/14 to-slate-900/75 border border-sky-400/50 p-4 space-y-2.5">
+                                <div class="flex items-center gap-2.5 text-sky-300 font-bold text-xs sm:text-sm uppercase tracking-wider">
+                                    <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/40 text-sky-300">${ICONS.bolt}</span>
+                                    <span>Екранна 3D-симуляція</span>
                                 </div>
                                 <ul class="space-y-2 text-xs sm:text-[13px] text-slate-100">
-                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Активна взаємодія: учень сам керує вузлами на екрані.</li>
-                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Закладена інженерна логіка та блокування помилкових дій.</li>
-                                    <li class="flex items-start gap-2"><span class="text-emerald-400">✓</span> Генерація випадкових несправностей і миттєвий зворотний зв’язок.</li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> Активна взаємодія: учень сам керує вузлами на екрані.</li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> Закладена інженерна логіка та блокування помилкових дій.</li>
+                                    <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> Генерація випадкових несправностей і миттєвий зворотний зв’язок.</li>
                                 </ul>
                             </div>
                         </div>
 
-                        <div class="rounded-2xl bg-emerald-950/50 border border-emerald-500/35 p-3.5 text-xs sm:text-[13px] text-emerald-100 leading-relaxed">
-                            <strong class="text-emerald-300">Практичний інсайт:</strong> автономні інтерактивні HTML-симуляції сьогодні можуть створюватися викладачем за допомогою ШІ-асистента без профільної ІТ-освіти й запускатися прямо на смартфоні учня.
+                        <div class="vr-card rounded-2xl bg-emerald-950/55 border border-emerald-500/35 p-3.5 text-xs sm:text-[13px] text-emerald-100 leading-relaxed flex items-start sm:items-center gap-3">
+                            <span class="vr-icon-sm bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 mt-0.5 sm:mt-0">${ICONS.bulb}</span>
+                            <span><strong class="text-emerald-300">Практичний інсайт:</strong> автономні інтерактивні HTML-симуляції сьогодні можуть створюватися викладачем за допомогою ШІ-асистента без профільної ІТ-освіти й запускатися прямо на смартфоні учня.</span>
                         </div>
                     </div>
                 `
@@ -891,40 +1279,40 @@
                             Кілька ілюстративних прикладів із нашої поточної педагогічної практики — стартовий рівень, від якого завдяки участі в проєкті <strong class="text-sky-300">TUADIG</strong> ми рухаємося далі. Натисніть будь-яку картку для запуску прямо у VR-вікні:
                         </p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <button onclick="openDemoModal('clicpoint', 'Інтерактивні 2D-зображення та схеми')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                            <button onclick="openDemoModal('clicpoint', 'Інтерактивні 2D-зображення та схеми')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-slate-900/85 to-emerald-950/25 hover:bg-sky-500/15 border border-slate-700/90 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-2">
                                 <div class="flex items-center justify-between w-full gap-2">
                                     <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">1. Інтерактивні 2D-схеми</span>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">▶ LIVE</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 shrink-0 inline-flex items-center gap-1">${ICONS.play} LIVE</span>
                                 </div>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     Маркери, зони-полігони, відео/аудіокоментарі та мікро-тести поверх технічних схем і фотографій вузлів.
                                 </p>
                             </button>
 
-                            <button onclick="openDemoModal('vaz2107', '3D-тренажер ЩТО автомобіля ВАЗ-2107')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                            <button onclick="openDemoModal('vaz2107', '3D-тренажер ЩТО автомобіля ВАЗ-2107')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-slate-900/85 to-sky-950/30 hover:bg-sky-500/15 border border-slate-700/90 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-2">
                                 <div class="flex items-center justify-between w-full gap-2">
                                     <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">2. 3D-тренажер ЩТО ВАЗ-2107</span>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0 inline-flex items-center gap-1">${ICONS.play} 3D DEMO</span>
                                 </div>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     21 контрольна точка, генератор до 4 випадкових несправностей, ремонт вузлів та блокування порушень правил ЕО.
                                 </p>
                             </button>
 
-                            <button onclick="openDemoModal('yumz6kl', '3D-симулятор розбирання трактора ЮМЗ-6КЛ')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                            <button onclick="openDemoModal('yumz6kl', '3D-симулятор розбирання трактора ЮМЗ-6КЛ')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-slate-900/85 to-sky-950/30 hover:bg-sky-500/15 border border-slate-700/90 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-2">
                                 <div class="flex items-center justify-between w-full gap-2">
                                     <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">3. 3D-симулятор ЮМЗ-6КЛ</span>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0 inline-flex items-center gap-1">${ICONS.play} 3D DEMO</span>
                                 </div>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     46 вузлів, контроль технологічної послідовності демонтажу/складання, перевірка світла та контрольний пуск Д-65.
                                 </p>
                             </button>
 
-                            <button onclick="openDemoModal('cell3d', '3D-модель: Клітина та обмін речовин')" class="text-left group rounded-2xl bg-slate-900/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-1.5">
+                            <button onclick="openDemoModal('cell3d', '3D-модель: Клітина та обмін речовин')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-slate-900/85 to-emerald-950/25 hover:bg-sky-500/15 border border-slate-700/90 hover:border-sky-400/60 p-3.5 transition flex flex-col justify-between gap-2">
                                 <div class="flex items-center justify-between w-full gap-2">
                                     <span class="text-sm sm:text-[15px] font-bold text-white group-hover:text-sky-300 transition">4. Загальноосвітній кейс (Біологія)</span>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">▶ 3D DEMO</span>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0 inline-flex items-center gap-1">${ICONS.play} 3D DEMO</span>
                                 </div>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     Універсальність підходу: 3D-конструктор клітини (11 структур), режим метаболізму та трасування молекули глюкози.
@@ -947,13 +1335,14 @@
                                 <span class="font-mono-hud text-[10px] sm:text-[11px] uppercase tracking-wider text-sky-300 font-bold">
                                     Шкала занурення XR (AR → MR → VR → XR)
                                 </span>
-                                <span class="text-[11px] text-amber-300 font-medium">
-                                    👆 Натисніть на технологію для інформаційної довідки
+                                <span class="text-[11px] text-amber-300 font-medium inline-flex items-center gap-1.5">
+                                    ${ICONS.pointer}
+                                    <span>Натисніть на технологію для інформаційної довідки</span>
                                 </span>
                             </div>
 
                             <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                                <button onclick="openXrInfoModal('ar')" class="text-left group rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                <button onclick="openXrInfoModal('ar')" class="vr-card text-left group rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-emerald-300">AR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">90% реал / 10% цифра</span>
@@ -962,9 +1351,13 @@
                                         <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Доповнена реальність</h3>
                                         <p class="text-[11px] text-slate-300 leading-snug">Цифрові підказки поверх реального світу</p>
                                     </div>
+                                    <div class="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden flex">
+                                        <span class="h-full bg-emerald-400" style="width: 90%"></span>
+                                        <span class="h-full bg-sky-400" style="width: 10%"></span>
+                                    </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('mr')" class="text-left group rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                <button onclick="openXrInfoModal('mr')" class="vr-card text-left group rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-sky-300">MR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-200 border border-sky-400/30">50% реал / 50% цифра</span>
@@ -973,9 +1366,13 @@
                                         <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Змішана реальність</h3>
                                         <p class="text-[11px] text-slate-300 leading-snug">Взаємодія віртуальних і реальних об’єктів</p>
                                     </div>
+                                    <div class="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden flex">
+                                        <span class="h-full bg-emerald-400" style="width: 50%"></span>
+                                        <span class="h-full bg-sky-400" style="width: 50%"></span>
+                                    </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('vr')" class="text-left group rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/40 p-3 transition flex flex-col justify-between gap-1.5">
+                                <button onclick="openXrInfoModal('vr')" class="vr-card text-left group rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-indigo-300">VR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">0% реал / 100% цифра</span>
@@ -984,9 +1381,12 @@
                                         <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Віртуальна реальність</h3>
                                         <p class="text-[11px] text-slate-300 leading-snug">Повне занурення та ефект присутності</p>
                                     </div>
+                                    <div class="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden flex">
+                                        <span class="h-full bg-gradient-to-r from-sky-400 to-indigo-400" style="width: 100%"></span>
+                                    </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('xr')" class="text-left group rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/15 to-emerald-500/15 hover:from-sky-500/25 hover:to-emerald-500/25 border border-amber-400/45 p-3 transition flex flex-col justify-between gap-1.5">
+                                <button onclick="openXrInfoModal('xr')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/15 to-emerald-500/15 hover:from-sky-500/25 hover:to-emerald-500/25 border border-amber-400/45 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-amber-300">XR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35">Уся шкала</span>
@@ -995,6 +1395,7 @@
                                         <h3 class="font-bold text-white text-xs sm:text-[13px] leading-tight">Розширена реальність</h3>
                                         <p class="text-[11px] text-slate-300 leading-snug">Спільна парасолька всіх імерсивних технологій</p>
                                     </div>
+                                    <div class="w-full h-1.5 rounded-full bg-gradient-to-r from-emerald-400 via-sky-400 via-indigo-400 to-amber-400"></div>
                                 </button>
                             </div>
                         </div>
@@ -1005,29 +1406,39 @@
                                 Як це впроваджується в TUADIG
                             </span>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                                <div class="rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-3 space-y-1">
-                                    <h3 class="font-bold text-white text-xs sm:text-sm">🌐 360°-панорами та віртуальні тури</h3>
+                                <div class="vr-card rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-3 space-y-1.5">
+                                    <h3 class="font-bold text-white text-xs sm:text-sm flex items-center gap-2">
+                                        <span class="vr-icon-sm bg-indigo-500/15 border border-indigo-400/35 text-indigo-300">${ICONS.globe}</span>
+                                        <span>360°-панорами та віртуальні тури</span>
+                                    </h3>
                                     <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                         Інтерактивне ознайомлення з навчальними майстернями, полігонами та сучасною сільгосптехнікою.
                                     </p>
                                 </div>
 
-                                <div class="rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-3 space-y-1">
-                                    <h3 class="font-bold text-white text-xs sm:text-sm">🦺 Сценарії з охорони праці</h3>
+                                <div class="vr-card rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-3 space-y-1.5">
+                                    <h3 class="font-bold text-white text-xs sm:text-sm flex items-center gap-2">
+                                        <span class="vr-icon-sm bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">${ICONS.shield}</span>
+                                        <span>Сценарії з охорони праці</span>
+                                    </h3>
                                     <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                         Безпечне, контрольоване й екологічне відпрацювання дій в аварійних ситуаціях до виходу в реальне поле.
                                     </p>
                                 </div>
 
-                                <div class="rounded-2xl bg-gradient-to-b from-sky-500/15 to-slate-900/85 border border-sky-400/45 p-3 flex flex-col justify-between gap-2">
-                                    <div class="space-y-1">
-                                        <h3 class="font-bold text-sky-200 text-xs sm:text-sm">🎬 Відеорозбір технологій XR</h3>
+                                <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/15 to-slate-900/85 border border-sky-400/45 p-3 flex flex-col justify-between gap-2">
+                                    <div class="space-y-1.5">
+                                        <h3 class="font-bold text-sky-200 text-xs sm:text-sm flex items-center gap-2">
+                                            <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.video}</span>
+                                            <span>Відеорозбір технологій XR</span>
+                                        </h3>
                                         <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                             Короткий методичний гід (4 хв) про різницю між AR, MR, VR та XR.
                                         </p>
                                     </div>
-                                    <button onclick="openDemoModal('xrVideo', 'Відеорозбір: Що таке VR, AR, MR та XR?')" class="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-95 text-slate-950 font-extrabold text-xs shadow-lg transition">
-                                        ▶ Відкрити відео у VR
+                                    <button onclick="openDemoModal('xrVideo', 'Відеорозбір: Що таке VR, AR, MR та XR?')" class="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-95 text-slate-950 font-extrabold text-xs shadow-lg transition inline-flex items-center justify-center gap-1.5">
+                                        ${ICONS.play}
+                                        <span>Відкрити відео у VR</span>
                                     </button>
                                 </div>
                             </div>
@@ -1044,10 +1455,13 @@
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
                         <!-- Рекомендовані вимоги координаторів TUADIG -->
                         <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div class="sm:col-span-2 rounded-2xl bg-sky-500/10 border border-sky-400/40 p-3.5 space-y-1.5">
+                            <div class="vr-card sm:col-span-2 rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/75 border border-sky-400/40 p-3.5 space-y-1.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm">🚜 Симулятор трактора (рекомендовані вимоги)</h3>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 shrink-0">ПТО</span>
+                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm flex items-center gap-2">
+                                        <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.tractor}</span>
+                                        <span>Симулятор трактора (рекомендовані вимоги)</span>
+                                    </h3>
+                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 shrink-0">ПТО</span>
                                 </div>
                                 <p class="text-[11px] sm:text-xs text-slate-200 leading-snug">
                                     <strong>Керування:</strong> кермо зі зворотним зв’язком (Force Feedback), педалі (акселератор, гальмо, опц. зчеплення), КПП, джойстик гідравліки / фронтального навантажувача, задній огляд (або VR-окуляри).
@@ -1057,15 +1471,21 @@
                                 </p>
                             </div>
 
-                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3.5 space-y-1">
-                                <h3 class="font-bold text-emerald-300 text-xs sm:text-sm">🛸 Симулятор агродрона</h3>
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/12 to-slate-900/75 border border-emerald-400/35 p-3.5 space-y-1.5">
+                                <h3 class="font-bold text-emerald-300 text-xs sm:text-sm flex items-center gap-2">
+                                    <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.drone}</span>
+                                    <span>Симулятор агродрона</span>
+                                </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                     <strong>Базово:</strong> моніторинг посівів та картографування полів. <strong>Опційно:</strong> обприскування, посів, аналіз стану культур та підтримка рішень.
                                 </p>
                             </div>
 
-                            <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-3.5 space-y-1">
-                                <h3 class="font-bold text-indigo-300 text-xs sm:text-sm">🖥️ Система контролю викладача</h3>
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-indigo-500/12 to-slate-900/75 border border-indigo-400/35 p-3.5 space-y-1.5">
+                                <h3 class="font-bold text-indigo-300 text-xs sm:text-sm flex items-center gap-2">
+                                    <span class="vr-icon-sm bg-indigo-500/18 border border-indigo-400/35 text-indigo-300">${ICONS.monitor}</span>
+                                    <span>Система контролю викладача</span>
+                                </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                     Онлайн-управління вправами й учнями, автоматичний запис результатів, моніторинг успішності (з підтримкою англійської мови).
                                 </p>
@@ -1073,7 +1493,7 @@
                         </div>
 
                         <!-- Права картка: запуск 3D-моделі кокпіту Agro 4.0 та довідка по видах платформ -->
-                        <div class="lg:col-span-4 rounded-2xl bg-gradient-to-b from-amber-500/15 to-slate-900/90 border border-amber-400/45 p-4 flex flex-col justify-between gap-3">
+                        <div class="vr-card lg:col-span-4 rounded-2xl bg-gradient-to-b from-amber-500/16 to-slate-900/88 border border-amber-400/45 p-4 flex flex-col justify-between gap-3">
                             <div class="space-y-2">
                                 <span class="font-mono-hud text-[10px] uppercase tracking-wider text-amber-300 font-bold">3D-АРХІТЕКТУРА КОМПЛЕКСУ</span>
                                 <h3 class="text-sm sm:text-base font-extrabold text-white leading-snug">Інтерактивна 3D-модель кокпіту Agro 4.0</h3>
@@ -1082,11 +1502,13 @@
                                 </p>
                             </div>
                             <div class="space-y-2">
-                                <button onclick="openDemoModal('agro40', '3D-модель кокпіту симулятора Agro 4.0')" class="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition">
-                                    ▶ Відкрити 3D-модель кокпіту
+                                <button onclick="openDemoModal('agro40', '3D-модель кокпіту симулятора Agro 4.0')" class="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition inline-flex items-center justify-center gap-1.5">
+                                    ${ICONS.play}
+                                    <span>Відкрити 3D-модель кокпіту</span>
                                 </button>
-                                <button onclick="openHardwareInfoModal()" class="w-full py-2 px-3 rounded-xl bg-slate-800/85 hover:bg-sky-500/20 active:scale-95 text-sky-200 hover:text-white border border-sky-400/40 hover:border-sky-300 font-bold text-xs transition">
-                                    ℹ️ Види апаратних платформ
+                                <button onclick="openHardwareInfoModal()" class="w-full py-2 px-3 rounded-xl bg-slate-800/85 hover:bg-sky-500/20 active:scale-95 text-sky-200 hover:text-white border border-sky-400/40 hover:border-sky-300 font-bold text-xs transition inline-flex items-center justify-center gap-1.5">
+                                    ${ICONS.info}
+                                    <span>Види апаратних платформ</span>
                                 </button>
                             </div>
                         </div>
@@ -1103,42 +1525,58 @@
                         <p class="text-xs sm:text-sm text-slate-300">
                             Поєднання цифрових інструментів із виробничим навчанням у чотири послідовні кроки:
                         </p>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                            <div class="rounded-2xl bg-slate-900/80 border border-sky-400/35 p-3.5 space-y-1.5">
-                                <span class="font-mono-hud text-xs font-extrabold text-sky-400">КРОК 01</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 relative">
+                            <div class="vr-card rounded-2xl bg-slate-900/80 border border-sky-400/35 p-3.5 space-y-1.5 relative">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono-hud text-xs font-extrabold text-sky-400">КРОК 01</span>
+                                    <span class="hidden lg:inline-flex text-sky-400/75" aria-hidden="true">→</span>
+                                </div>
                                 <h3 class="font-bold text-white text-sm">Відеопояснення</h3>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     Короткі навчальні ролики для попереднього ознайомлення з будовою та принципом роботи вузлів.
                                 </p>
+                                <div class="pt-1"><div class="h-0.5 w-1/4 rounded-full bg-sky-400/80"></div></div>
                             </div>
 
-                            <div class="rounded-2xl bg-slate-900/80 border border-indigo-400/35 p-3.5 space-y-1.5">
-                                <span class="font-mono-hud text-xs font-extrabold text-indigo-400">КРОК 02</span>
+                            <div class="vr-card rounded-2xl bg-slate-900/80 border border-indigo-400/35 p-3.5 space-y-1.5 relative">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono-hud text-xs font-extrabold text-indigo-400">КРОК 02</span>
+                                    <span class="hidden lg:inline-flex text-indigo-400/75" aria-hidden="true">→</span>
+                                </div>
                                 <h3 class="font-bold text-white text-sm">2D/3D-симуляція</h3>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     Самостійне тренування послідовності дій і пошук несправностей на ПК або смартфоні.
                                 </p>
+                                <div class="pt-1"><div class="h-0.5 w-2/4 rounded-full bg-indigo-400/80"></div></div>
                             </div>
 
-                            <div class="rounded-2xl bg-slate-900/80 border border-amber-400/35 p-3.5 space-y-1.5">
-                                <span class="font-mono-hud text-xs font-extrabold text-amber-400">КРОК 03</span>
+                            <div class="vr-card rounded-2xl bg-slate-900/80 border border-amber-400/35 p-3.5 space-y-1.5 relative">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono-hud text-xs font-extrabold text-amber-400">КРОК 03</span>
+                                    <span class="hidden lg:inline-flex text-amber-400/75" aria-hidden="true">→</span>
+                                </div>
                                 <h3 class="font-bold text-white text-sm">Самоперевірка</h3>
                                 <p class="text-xs text-slate-300 leading-relaxed">
                                     Вбудовані багаторівневі тести з підказками та миттєвим зворотним зв’язком щодо помилок.
                                 </p>
+                                <div class="pt-1"><div class="h-0.5 w-3/4 rounded-full bg-amber-400/80"></div></div>
                             </div>
 
-                            <div class="rounded-2xl bg-emerald-500/15 border border-emerald-400/45 p-3.5 space-y-1.5">
-                                <span class="font-mono-hud text-xs font-extrabold text-emerald-300">КРОК 04</span>
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/16 to-slate-900/80 border border-emerald-400/45 p-3.5 space-y-1.5 relative">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono-hud text-xs font-extrabold text-emerald-300">КРОК 04</span>
+                                    <span class="hidden lg:inline-flex text-emerald-300 font-bold" aria-hidden="true">✓</span>
+                                </div>
                                 <h3 class="font-bold text-white text-sm">Реальна практика</h3>
                                 <p class="text-xs text-emerald-100 leading-relaxed">
                                     Вихід у майстерню та на навчальний полігон до справжньої техніки з готовим алгоритмом дій.
                                 </p>
+                                <div class="pt-1"><div class="h-0.5 w-full rounded-full bg-emerald-400/90"></div></div>
                             </div>
                         </div>
 
-                        <div class="rounded-2xl bg-slate-900/70 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-2.5">
-                            <span class="text-base">🎯</span>
+                        <div class="vr-card rounded-2xl bg-slate-900/72 border border-slate-700/80 px-4 py-2.5 text-xs sm:text-[13px] text-sky-200 flex items-center gap-3">
+                            <span class="vr-icon-sm bg-sky-500/15 border border-sky-400/35 text-sky-300">${ICONS.target}</span>
                             <span>Симуляція не замінює майстра і не замінює реальний трактор — вона дозволяє витрачати час на полігоні на відпрацювання майстерності.</span>
                         </div>
                     </div>
@@ -1151,36 +1589,40 @@
                 sceneLabel: 'ЕФЕКТ // ПРАКТИКА ПТО',
                 html: `
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                        <div class="rounded-2xl bg-sky-500/10 border border-sky-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-sky-300 font-bold text-sm sm:text-[15px]">
-                                <span>⏱️</span> Вивільнення часу майстра
+                        <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/75 border border-sky-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-sky-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.clock}</span>
+                                <span>Вивільнення часу майстра</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Інструктору більше не потрібно щоразу індивідуально повторювати кожному учневі базову теорію будови, принцип роботи та порядок дій перед практичним заняттям.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-indigo-300 font-bold text-sm sm:text-[15px]">
-                                <span>🧠</span> Сформоване просторове уявлення
+                        <div class="vr-card rounded-2xl bg-gradient-to-b from-indigo-500/12 to-slate-900/75 border border-indigo-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-indigo-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-indigo-500/18 border border-indigo-400/35 text-indigo-300">${ICONS.cube}</span>
+                                <span>Сформоване просторове уявлення</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Учні приходять у майстерню вже з чітким розумінням розташування, будови та взаємодії ключових вузлів і агрегатів техніки.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm sm:text-[15px]">
-                                <span>💪</span> Моторна та алгоритмічна пам’ять
+                        <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/12 to-slate-900/75 border border-emerald-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-emerald-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.activity}</span>
+                                <span>Моторна та алгоритмічна пам’ять</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Під час практичних занять на реальній техніці учні вже мають підготовлену м’язову пам’ять і доведену до впевненого автоматизму послідовність операцій.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-amber-300 font-bold text-sm sm:text-[15px]">
-                                <span>🚜</span> Впевнена орієнтація у складних маневрах
+                        <div class="vr-card rounded-2xl bg-gradient-to-b from-amber-500/12 to-slate-900/75 border border-amber-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-amber-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-amber-500/18 border border-amber-400/35 text-amber-300">${ICONS.tractor}</span>
+                                <span>Впевнена орієнтація у складних маневрах</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Знімається первинний психологічний бар’єр: учні краще відчувають габарити машини та впевненіше виконують складні технологічні маневри.
@@ -1196,36 +1638,40 @@
                 sceneLabel: 'СТІЙКІСТЬ ПТО',
                 html: `
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                        <div class="rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm sm:text-[15px]">
-                                <span>🛡️</span> Безпека навчання
+                        <div class="vr-card rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-emerald-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.shield}</span>
+                                <span>Безпека навчання</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Нульовий ризик травматизму та поломок дорогої сільськогосподарської техніки на етапі формування первинних навичок.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-slate-900/75 border border-sky-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-sky-300 font-bold text-sm sm:text-[15px]">
-                                <span>📡</span> Автономність і стійкість
+                        <div class="vr-card rounded-2xl bg-slate-900/75 border border-sky-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-sky-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.signal}</span>
+                                <span>Автономність і стійкість</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 HTML-симуляції працюють на звичайному смартфоні за нестабільного інтернету, під час дистанційного навчання чи повітряних тривог.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-slate-900/75 border border-amber-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-amber-300 font-bold text-sm sm:text-[15px]">
-                                <span>♻️</span> Економіка та екологія
+                        <div class="vr-card rounded-2xl bg-slate-900/75 border border-amber-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-amber-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-amber-500/18 border border-amber-400/35 text-amber-300">${ICONS.leaf}</span>
+                                <span>Економіка та екологія</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Суттєва економія пального, мастильних матеріалів, моторесурсу техніки та зменшення викидів під час тренувань.
                             </p>
                         </div>
 
-                        <div class="rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-4 space-y-1.5">
-                            <div class="flex items-center gap-2 text-indigo-300 font-bold text-sm sm:text-[15px]">
-                                <span>🚀</span> Низький поріг входу
+                        <div class="vr-card rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-4 space-y-2">
+                            <div class="flex items-center gap-2.5 text-indigo-300 font-bold text-sm sm:text-[15px]">
+                                <span class="vr-icon-sm bg-indigo-500/18 border border-indigo-400/35 text-indigo-300">${ICONS.rocket}</span>
+                                <span>Низький поріг входу</span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                 Почати впровадження симуляційних технологій можна без великого бюджету вже сьогодні, поступово масштабуючись завдяки проєкту TUADIG.
@@ -1242,9 +1688,12 @@
                 html: `
                     <div class="space-y-3">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            <div class="rounded-2xl bg-sky-500/10 border border-sky-400/35 p-4 space-y-2.5">
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/75 border border-sky-400/35 p-4 space-y-2.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm uppercase tracking-wide">🧩 Особистий методичний кейс</h3>
+                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm uppercase tracking-wide flex items-center gap-2">
+                                        <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.layers}</span>
+                                        <span>Особистий методичний кейс</span>
+                                    </h3>
                                     <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-slate-800/80 text-slate-300 shrink-0">Сьогодні</span>
                                 </div>
                                 <p class="text-[11px] font-medium text-slate-400 -mt-1">Моє бачення та стартова практика</p>
@@ -1255,9 +1704,12 @@
                                 </ul>
                             </div>
 
-                            <div class="rounded-2xl bg-gradient-to-br from-emerald-500/15 to-indigo-500/10 border border-emerald-400/45 p-4 space-y-2.5">
+                            <div class="vr-card rounded-2xl bg-gradient-to-br from-emerald-500/15 to-indigo-500/10 border border-emerald-400/45 p-4 space-y-2.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-bold text-emerald-300 text-xs sm:text-sm uppercase tracking-wide">🌐 Готова екосистема TUADIG</h3>
+                                    <h3 class="font-bold text-emerald-300 text-xs sm:text-sm uppercase tracking-wide flex items-center gap-2">
+                                        <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.globe}</span>
+                                        <span>Готова екосистема TUADIG</span>
+                                    </h3>
                                     <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 shrink-0">Результат гранту</span>
                                 </div>
                                 <p class="text-[11px] font-medium text-indigo-200/80 -mt-1">Системний результат грантового проєкту</p>
@@ -1270,7 +1722,7 @@
                             </div>
                         </div>
 
-                        <div class="rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-emerald-500/20 border border-emerald-400/40 px-4 py-3 text-center">
+                        <div class="vr-card rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-emerald-500/20 border border-emerald-400/40 px-4 py-3 text-center">
                             <p class="text-xs sm:text-[13px] lg:text-sm font-semibold text-white leading-snug">
                                 «Мета TUADIG — щоб після завершення проєкту заклади професійної освіти отримали не окремі розрізнені файли, а цілісну, готову до використання екосистему.»
                             </p>
@@ -1285,23 +1737,31 @@
                 sceneLabel: 'СИНЕРГІЯ // TUADIG',
                 html: `
                     <div class="space-y-4">
-                        <div class="rounded-2xl bg-gradient-to-r from-sky-500/20 via-indigo-500/20 to-emerald-500/20 border border-sky-400/45 p-4 text-center">
-                            <p class="text-sm sm:text-base lg:text-lg font-extrabold text-white leading-snug">
-                                <span class="text-sky-300">Симуляційна технологія</span> (інструмент) +
-                                <span class="text-indigo-300">Симуляційна педагогіка</span> (методика) =
-                                <span class="text-emerald-300">Імерсивний освітній результат</span>
-                            </p>
+                        <div class="vr-card rounded-2xl bg-gradient-to-r from-sky-500/18 via-indigo-500/18 to-emerald-500/18 border border-sky-400/45 p-4">
+                            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 text-center text-xs sm:text-sm lg:text-base font-extrabold text-white">
+                                <span class="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-sky-200">
+                                    <span class="text-sky-300">Симуляційна технологія</span> <span class="font-medium text-slate-300 text-xs">(інструмент)</span>
+                                </span>
+                                <span class="font-mono-hud text-sky-400 text-base">+</span>
+                                <span class="px-3 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-400/35 text-indigo-200">
+                                    <span class="text-indigo-300">Симуляційна педагогіка</span> <span class="font-medium text-slate-300 text-xs">(методика)</span>
+                                </span>
+                                <span class="font-mono-hud text-emerald-400 text-base">=</span>
+                                <span class="px-3 py-1.5 rounded-xl bg-emerald-500/18 border border-emerald-400/45 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+                                    <span class="text-emerald-300">Імерсивний освітній результат</span>
+                                </span>
+                            </div>
                         </div>
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            <div class="rounded-2xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
+                            <div class="vr-card rounded-2xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
                                 <h3 class="font-bold text-white text-sm sm:text-[15px]">Головний висновок</h3>
                                 <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
                                     Жодна, навіть найсучасніша технологія не навчає сама по собі — вирішальною є методика її вбудовування в урок, організація сценарію та дебрифінг.
                                 </p>
                             </div>
 
-                            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-4 space-y-2 flex flex-col justify-between">
+                            <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/14 to-slate-900/80 border border-emerald-400/40 p-4 space-y-2 flex flex-col justify-between">
                                 <div class="space-y-1.5">
                                     <h3 class="font-bold text-emerald-300 text-sm sm:text-[15px]">Наступний крок вебінару</h3>
                                     <p class="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
@@ -1372,7 +1832,7 @@
                 playerWrap.classList.remove('vr-audio-playing');
                 btn.classList.remove('text-emerald-300');
                 btn.classList.add('text-slate-400');
-                icon.textContent = '🔇';
+                icon.innerHTML = ICONS.volOff;
                 label.textContent = 'Без аудіо';
                 bar.style.width = '0%';
                 timeEl.textContent = '—:—';
@@ -1384,13 +1844,13 @@
                 playerWrap.classList.add('vr-audio-playing');
                 btn.classList.remove('text-sky-300');
                 btn.classList.add('text-emerald-300');
-                icon.textContent = '⏸';
+                icon.innerHTML = ICONS.pause;
                 label.textContent = 'Пауза';
             } else {
                 playerWrap.classList.remove('vr-audio-playing');
                 btn.classList.remove('text-emerald-300');
                 btn.classList.add('text-sky-300');
-                icon.textContent = '🔊';
+                icon.innerHTML = ICONS.volOn;
                 label.textContent = 'Озвучити';
             }
 
@@ -1434,7 +1894,7 @@
 
             if (shouldAutoPlay) {
                 slideAudio.play().catch(() => {
-                    showToast('Натисніть «🔊 Озвучити», щоб дозволити звук у браузері');
+                    showToast('Натисніть «Озвучити», щоб дозволити звук у браузері');
                     updateAudioPlayerUI();
                 });
             }
@@ -1480,7 +1940,7 @@
             const btn = document.getElementById('btn-autoplay-audio');
             const icon = document.getElementById('autoplay-audio-icon');
             if (btn && icon) {
-                icon.textContent = autoPlayAudio ? '🔊' : '🔇';
+                icon.innerHTML = autoPlayAudio ? ICONS.volOn : ICONS.volOff;
                 btn.classList.toggle('text-emerald-300', autoPlayAudio);
                 btn.classList.toggle('border-emerald-400/60', autoPlayAudio);
                 btn.classList.toggle('text-slate-400', !autoPlayAudio);
@@ -1532,10 +1992,10 @@
             if (timerRunning) {
                 timerRunning = false;
                 clearInterval(timerInterval);
-                if (icon) icon.textContent = '▶';
+                if (icon) icon.innerHTML = ICONS.play;
             } else {
                 timerRunning = true;
-                if (icon) icon.textContent = '⏸';
+                if (icon) icon.innerHTML = ICONS.pause;
                 timerInterval = setInterval(() => {
                     if (timerSeconds > 0) {
                         timerSeconds--;
@@ -1543,7 +2003,7 @@
                     } else {
                         clearInterval(timerInterval);
                         timerRunning = false;
-                        if (icon) icon.textContent = '▶';
+                        if (icon) icon.innerHTML = ICONS.play;
                         showToast('Час виступу (15:00) завершено!');
                     }
                 }, 1000);
@@ -1555,7 +2015,7 @@
             timerRunning = false;
             timerSeconds = 15 * 60;
             const icon = document.getElementById('timer-icon');
-            if (icon) icon.textContent = '▶';
+            if (icon) icon.innerHTML = ICONS.play;
             updateTimerDisplay();
         }
 
@@ -1581,6 +2041,44 @@
             }
         }
 
+        function initAzimuthHud() {
+            const track = document.getElementById('vr-azimuth-track');
+            if (!track) return;
+            // Створюємо циклічну шкалу від -360° до +720° з кроком 15° для безперервного обертання VR-сфери
+            let html = '';
+            for (let deg = -360; deg <= 720; deg += 15) {
+                const norm = ((deg % 360) + 360) % 360;
+                const isMajor = norm % 45 === 0;
+                const label = isMajor ? `${String(norm).padStart(3, '0')}°` : '·';
+                html += `<span class="azimuth-tick ${isMajor ? 'major' : ''}"><span>${label}</span><span class="azimuth-tick-mark"></span></span>`;
+            }
+            track.innerHTML = html;
+        }
+
+        function updateAzimuthHud(yawRad, mouseX) {
+            const track = document.getElementById('vr-azimuth-track');
+            if (!track) return;
+            // Конвертуємо кут обертання сфери у градуси (15° = 34px)
+            const deg = ((-yawRad * 180) / Math.PI) + (mouseX * 12);
+            const normDeg = ((deg % 360) + 360) % 360;
+            // Індекс 0° відповідає зміщенню від -360° (24 поділки по 34px = 816px + півподілки 17px)
+            const pxOffset = ((normDeg + 360) / 15) * 34 + 17;
+            track.style.transform = `translateX(${-pxOffset.toFixed(1)}px)`;
+        }
+
+        function applySlideTheme(sceneType) {
+            const theme = SCENE_THEMES[sceneType] || SCENE_THEMES.pillars;
+            const root = document.documentElement;
+            root.style.setProperty('--vr-accent', theme.accentCss);
+            root.style.setProperty('--vr-accent-rgb', theme.accentRgb);
+            root.style.setProperty('--vr-secondary', theme.secCss);
+            root.style.setProperty('--vr-secondary-rgb', theme.secRgb);
+            if (typeof THREE !== 'undefined' && targetAccentColor && targetSecondaryColor) {
+                targetAccentColor.setHex(theme.accentHex);
+                targetSecondaryColor.setHex(theme.secHex);
+            }
+        }
+
         function renderSlideDots() {
             const container = document.getElementById('slide-dots');
             if (!container) return;
@@ -1590,7 +2088,7 @@
                 dot.title = `${s.badge}: ${s.title}`;
                 dot.onclick = () => goToSlide(i);
                 dot.className = i === currentSlideIndex
-                    ? 'w-5 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)] transition-all'
+                    ? 'w-5 h-2 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)] transition-all'
                     : 'w-2 h-2 rounded-full bg-slate-600 hover:bg-sky-300/70 transition-all';
                 container.appendChild(dot);
             });
@@ -1604,7 +2102,7 @@
 
             if (ghostPrev) {
                 if (prevSlideData) {
-                    ghostPrev.style.opacity = '0.72';
+                    ghostPrev.style.opacity = '0.76';
                     ghostPrev.style.pointerEvents = 'auto';
                     document.getElementById('ghost-prev-badge').textContent = prevSlideData.badge;
                     document.getElementById('ghost-prev-title').textContent = prevSlideData.title;
@@ -1615,7 +2113,7 @@
             }
             if (ghostNext) {
                 if (nextSlideData) {
-                    ghostNext.style.opacity = '0.72';
+                    ghostNext.style.opacity = '0.76';
                     ghostNext.style.pointerEvents = 'auto';
                     document.getElementById('ghost-next-badge').textContent = nextSlideData.badge;
                     document.getElementById('ghost-next-title').textContent = nextSlideData.title;
@@ -1636,6 +2134,7 @@
 
             // Обертаємо 3D-сферу VR-простору відповідно до номера слайда
             targetSphereYaw = -(index * ((Math.PI * 2) / SLIDES.length));
+            applySlideTheme(slide.sceneType);
 
             const applyContent = () => {
                 const superTitleEl = document.getElementById('slide-super-title');
@@ -1669,6 +2168,7 @@
 
                 renderSlideDots();
                 updateGhostPanels(index);
+                highlightActiveSphereSlot(index);
                 set3DSceneObject(slide.sceneType);
                 prepareSlideAudio(index, autoPlayAudio && direction !== 0);
             };
@@ -1686,7 +2186,7 @@
                     applyContent();
                     card.classList.remove(exitClass);
                     card.classList.add(enterClass);
-                    void card.offsetWidth; // Примусовий reflow для плавного входу зі сфери
+                    void card.offsetWidth;
                     card.classList.remove(enterClass);
                     setTimeout(() => {
                         isSlideAnimating = false;
@@ -1749,22 +2249,22 @@
 
             document.getElementById('xr-modal-desc').textContent = info.desc;
             document.getElementById('xr-modal-pto').textContent = info.pto;
-            document.getElementById('xr-info-modal').classList.remove('hidden');
+            document.getElementById('xr-info-modal').classList.add('is-open');
         }
 
         function closeXrInfoModal() {
             isXrInfoOpen = false;
-            document.getElementById('xr-info-modal').classList.add('hidden');
+            document.getElementById('xr-info-modal').classList.remove('is-open');
         }
 
         function openHardwareInfoModal() {
             isHardwareInfoOpen = true;
-            document.getElementById('hardware-info-modal').classList.remove('hidden');
+            document.getElementById('hardware-info-modal').classList.add('is-open');
         }
 
         function closeHardwareInfoModal() {
             isHardwareInfoOpen = false;
-            document.getElementById('hardware-info-modal').classList.add('hidden');
+            document.getElementById('hardware-info-modal').classList.remove('is-open');
         }
 
         function openDemoModal(key, title) {
@@ -1782,7 +2282,7 @@
             const quickInput = document.getElementById('quick-url-input');
 
             titleEl.textContent = title || 'Жива демонстрація';
-            modal.classList.remove('hidden');
+            modal.classList.add('is-open');
 
             const url = (DEMO_URLS[key] || '').trim();
             if (url) {
@@ -1825,20 +2325,64 @@
             isDemoOpen = false;
             const modal = document.getElementById('vr-demo-modal');
             const iframe = document.getElementById('demo-iframe');
-            modal.classList.add('hidden');
-            iframe.src = 'about:blank';
+            modal.classList.remove('is-open');
+            setTimeout(() => {
+                if (!isDemoOpen) iframe.src = 'about:blank';
+            }, 260);
         }
 
         /* =========================================================================
-         * 5. 3D-ПРОСТІР СФЕРИЧНОЇ VR-ЛАБОРАТОРІЇ НА THREE.JS
+         * 5. 3D-ПРОСТІР СФЕРИЧНОЇ VR-ЛАБОРАТОРІЇ НА THREE.JS (ПОКРАЩЕНА ВІЗУАЛІЗАЦІЯ)
          * ========================================================================= */
-        let scene, camera, renderer, centerHoloGroup, particlesMesh, vrSphereDomeGroup;
+        let scene, camera, renderer, centerHoloGroup, particlesNear, particlesFar, vrSphereDomeGroup;
+        let keyLight, accentLight, domeMat, eqRingMat, horizonRingMat, floorPadRingMat;
+        let sphereSlotMeshes = [];
+        let holoScaleCurrent = 1;
+        let currentAccentColor, targetAccentColor, currentSecondaryColor, targetSecondaryColor;
+
         let mouseNorm = { x: 0, y: 0 };
         let currentCamOffset = { x: 0, y: 0 };
         let targetSphereYaw = 0;
         let currentSphereYaw = 0;
         let rmbDragYawOffset = 0;
         let threeClock = null;
+
+        // Процедурна м'яка радіальна текстура для круглих світних частинок (замість різких квадратів)
+        function createGlowSpriteTexture() {
+            const size = 64;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+            grad.addColorStop(0.0, 'rgba(255, 255, 255, 1)');
+            grad.addColorStop(0.25, 'rgba(186, 230, 253, 0.85)');
+            grad.addColorStop(0.6, 'rgba(56, 189, 248, 0.25)');
+            grad.addColorStop(1.0, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, size, size);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        // Процедурна радіальна текстура світіння для голографічної платформи підлоги
+        function createFloorGlowTexture() {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(size / 2, size / 2, 8, size / 2, size / 2, size / 2);
+            grad.addColorStop(0.0, 'rgba(56, 189, 248, 0.28)');
+            grad.addColorStop(0.45, 'rgba(14, 165, 233, 0.10)');
+            grad.addColorStop(1.0, 'rgba(2, 6, 18, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, size, size);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.needsUpdate = true;
+            return tex;
+        }
 
         function initThreeScene() {
             if (typeof THREE === 'undefined') return;
@@ -1847,96 +2391,160 @@
 
             threeClock = new THREE.Clock();
             scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x030712, 0.045);
+            scene.fog = new THREE.FogExp2(0x030816, 0.032);
 
-            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
-            camera.position.set(0, 1.8, 7.5);
+            currentAccentColor = new THREE.Color(0x38bdf8);
+            targetAccentColor = new THREE.Color(0x38bdf8);
+            currentSecondaryColor = new THREE.Color(0x10b981);
+            targetSecondaryColor = new THREE.Color(0x10b981);
+
+            camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
+            camera.position.set(0, 1.85, 7.6);
 
             renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
             // Освітлення VR-сцени
-            scene.add(new THREE.AmbientLight(0xbae6fd, 0.7));
-            const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.3);
+            scene.add(new THREE.AmbientLight(0xbae6fd, 0.8));
+            keyLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
             keyLight.position.set(5, 8, 6);
             scene.add(keyLight);
 
-            const accentLight = new THREE.PointLight(0x10b981, 1.1, 20);
-            accentLight.position.set(-5, 3, 2);
+            accentLight = new THREE.PointLight(0x10b981, 1.4, 26);
+            accentLight.position.set(-5.5, 3.2, 2.5);
             scene.add(accentLight);
 
-            // Голографічна підлога та стеля цифрової лабораторії
-            const floorGrid = new THREE.GridHelper(36, 36, 0x0ea5e9, 0x0f172a);
+            // Голографічна підлога, світлова платформа та стеля цифрової лабораторії
+            const floorGrid = new THREE.GridHelper(44, 44, 0x38bdf8, 0x132645);
             floorGrid.position.y = -2.6;
-            floorGrid.material.opacity = 0.45;
+            floorGrid.material.opacity = 0.52;
             floorGrid.material.transparent = true;
             scene.add(floorGrid);
 
-            const ceilGrid = new THREE.GridHelper(36, 24, 0x1e3a8a, 0x0f172a);
-            ceilGrid.position.y = 6.2;
-            ceilGrid.material.opacity = 0.2;
+            const floorGlow = new THREE.Mesh(
+                new THREE.PlaneGeometry(24, 24),
+                new THREE.MeshBasicMaterial({
+                    map: createFloorGlowTexture(),
+                    transparent: true,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                })
+            );
+            floorGlow.rotation.x = -Math.PI / 2;
+            floorGlow.position.y = -2.58;
+            scene.add(floorGlow);
+
+            // Концентричні кільця VR-подіуму на підлозі
+            floorPadRingMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.34,
+                blending: THREE.AdditiveBlending
+            });
+            [3.2, 5.8, 9.2].forEach((r, idx) => {
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(r, r + (idx === 0 ? 0.04 : 0.025), 96),
+                    floorPadRingMat
+                );
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = -2.56;
+                scene.add(ring);
+            });
+
+            const ceilGrid = new THREE.GridHelper(42, 26, 0x1d4ed8, 0x0c1b36);
+            ceilGrid.position.y = 6.4;
+            ceilGrid.material.opacity = 0.28;
             ceilGrid.material.transparent = true;
             scene.add(ceilGrid);
 
             // Внутрішня 3D-сфера VR-простору (купол + орбітальні слоти слайдів навколо користувача)
             vrSphereDomeGroup = new THREE.Group();
-            const domeGeo = new THREE.SphereGeometry(16, 28, 18);
-            const domeMat = new THREE.MeshBasicMaterial({
-                color: 0x0ea5e9,
+            const domeGeo = new THREE.SphereGeometry(17.5, 32, 20);
+            domeMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
                 wireframe: true,
                 transparent: true,
-                opacity: 0.11,
+                opacity: 0.14,
                 side: THREE.BackSide
             });
             vrSphereDomeGroup.add(new THREE.Mesh(domeGeo, domeMat));
 
-            const eqRing = new THREE.Mesh(
-                new THREE.TorusGeometry(13.5, 0.03, 10, 96),
-                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
-            );
+            eqRingMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.42,
+                blending: THREE.AdditiveBlending
+            });
+            const eqRing = new THREE.Mesh(new THREE.TorusGeometry(13.8, 0.038, 12, 120), eqRingMat);
             eqRing.rotation.x = Math.PI / 2;
-            eqRing.position.y = 1.2;
+            eqRing.position.y = 1.25;
             vrSphereDomeGroup.add(eqRing);
 
-            const slotMat = new THREE.MeshBasicMaterial({
-                color: 0x38bdf8,
-                wireframe: true,
+            horizonRingMat = new THREE.MeshBasicMaterial({
+                color: 0x10b981,
                 transparent: true,
-                opacity: 0.14
+                opacity: 0.24,
+                blending: THREE.AdditiveBlending
             });
+            const upperRing = new THREE.Mesh(new THREE.TorusGeometry(12.2, 0.022, 10, 96), horizonRingMat);
+            upperRing.rotation.x = Math.PI / 2;
+            upperRing.position.y = 4.1;
+            vrSphereDomeGroup.add(upperRing);
+
+            const lowerRing = new THREE.Mesh(new THREE.TorusGeometry(12.2, 0.022, 10, 96), horizonRingMat);
+            lowerRing.rotation.x = Math.PI / 2;
+            lowerRing.position.y = -1.4;
+            vrSphereDomeGroup.add(lowerRing);
+
+            sphereSlotMeshes = [];
             for (let i = 0; i < SLIDES.length; i++) {
                 const angle = (i / SLIDES.length) * Math.PI * 2;
-                const slot = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.3, 4, 2), slotMat);
-                const r = 13.2;
-                slot.position.set(Math.sin(angle) * r, 1.2, -Math.cos(angle) * r);
-                slot.lookAt(0, 1.2, 0);
+                const slotMat = new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.18
+                });
+                const slot = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.45, 4, 2), slotMat);
+                const r = 13.4;
+                slot.position.set(Math.sin(angle) * r, 1.25, -Math.cos(angle) * r);
+                slot.lookAt(0, 1.25, 0);
                 vrSphereDomeGroup.add(slot);
+                sphereSlotMeshes.push(slot);
             }
             scene.add(vrSphereDomeGroup);
 
-            // Плаваючі світлові частинки у просторі
-            const pCount = 220;
-            const pPos = new Float32Array(pCount * 3);
-            for (let i = 0; i < pCount; i++) {
-                pPos[i * 3] = (Math.random() - 0.5) * 24;
-                pPos[i * 3 + 1] = (Math.random() - 0.5) * 12 + 1;
-                pPos[i * 3 + 2] = (Math.random() - 0.5) * 18 - 2;
-            }
-            const pGeo = new THREE.BufferGeometry();
-            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-            const pMat = new THREE.PointsMaterial({
-                color: 0x38bdf8,
-                size: 0.07,
-                transparent: true,
-                opacity: 0.65
-            });
-            particlesMesh = new THREE.Points(pGeo, pMat);
-            scene.add(particlesMesh);
+            // Двошарові круглі світні частинки (ближній боке + далекий зоряний пил)
+            const glowTex = createGlowSpriteTexture();
+            const makeParticleLayer = (count, spreadX, spreadY, spreadZ, size, opacity, color) => {
+                const pos = new Float32Array(count * 3);
+                for (let i = 0; i < count; i++) {
+                    pos[i * 3] = (Math.random() - 0.5) * spreadX;
+                    pos[i * 3 + 1] = (Math.random() - 0.5) * spreadY + 1.1;
+                    pos[i * 3 + 2] = (Math.random() - 0.5) * spreadZ - 1.5;
+                }
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({
+                    color,
+                    size,
+                    map: glowTex,
+                    transparent: true,
+                    opacity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                return new THREE.Points(geo, mat);
+            };
 
-            // Група для змінного фонового 3D-об'єкта залежно від слайда
+            particlesNear = makeParticleLayer(130, 24, 12, 16, 0.34, 0.72, 0x7dd3fc);
+            particlesFar  = makeParticleLayer(200, 34, 18, 26, 0.18, 0.48, 0x34d399);
+            scene.add(particlesNear, particlesFar);
+
+            // Група для змінного фонового 3D-об'єкта залежно від слайда (з ширшим охопленням поза краями картки)
             centerHoloGroup = new THREE.Group();
-            centerHoloGroup.position.set(0, 0.9, -1.8);
+            centerHoloGroup.position.set(0, 1.0, -2.4);
             scene.add(centerHoloGroup);
 
             window.addEventListener('resize', () => {
@@ -1944,6 +2552,15 @@
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function highlightActiveSphereSlot(activeIdx) {
+            if (!sphereSlotMeshes.length) return;
+            sphereSlotMeshes.forEach((slot, i) => {
+                const isActive = i === activeIdx;
+                slot.material.opacity = isActive ? 0.38 : 0.14;
+                slot.scale.setScalar(isActive ? 1.08 : 1.0);
             });
         }
 
@@ -1964,52 +2581,67 @@
         function set3DSceneObject(type) {
             if (!centerHoloGroup || typeof THREE === 'undefined') return;
             disposeGroup(centerHoloGroup);
+            holoScaleCurrent = 0.72; // Плавне голографічне розкриття при зміні слайда
 
-            const wireSky = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.28 });
-            const wireEmerald = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.30 });
-            const wireAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.32 });
+            const wireSky = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending });
+            const wireEmerald = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.40, blending: THREE.AdditiveBlending });
+            const wireAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending });
+            const wireIndigo = new THREE.MeshBasicMaterial({ color: 0x818cf8, wireframe: true, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending });
+            const coreGlow = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending });
+
+            // Широке зовнішнє орбітальне кільце, яке добре проглядається по краях слайда
+            const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.022, 10, 96), type === 'cockpit' || type === 'pyramid' ? wireAmber : wireSky);
+            outerHalo.rotation.set(Math.PI / 2.5, 0.25, 0);
+            centerHoloGroup.add(outerHalo);
 
             if (type === 'pyramid') {
-                const base = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.3, 0.8, 4), wireEmerald);
-                base.position.y = -1.0;
-                const mid = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.6, 0.8, 4), wireSky);
-                mid.position.y = -0.1;
-                const top = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.1, 4), wireAmber);
-                top.position.y = 0.95;
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.0, 0.95, 4), wireEmerald);
+                base.position.y = -1.25;
+                const mid = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.05, 0.95, 4), wireSky);
+                mid.position.y = -0.15;
+                const top = new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.35, 4), wireAmber);
+                top.position.y = 1.15;
                 centerHoloGroup.add(base, mid, top);
             } else if (type === 'xr') {
-                const sphere = new THREE.Mesh(new THREE.SphereGeometry(2.5, 22, 16), wireSky);
-                const ring = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.03, 12, 64), wireEmerald);
-                ring.rotation.x = Math.PI / 2.4;
-                centerHoloGroup.add(sphere, ring);
+                const sphere = new THREE.Mesh(new THREE.SphereGeometry(3.2, 26, 18), wireSky);
+                const inner = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), coreGlow);
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.032, 12, 80), wireIndigo);
+                ring.rotation.x = Math.PI / 2.3;
+                const ring2 = new THREE.Mesh(new THREE.TorusGeometry(3.7, 0.024, 12, 80), wireEmerald);
+                ring2.rotation.set(Math.PI / 3.1, Math.PI / 4, 0);
+                centerHoloGroup.add(sphere, inner, ring, ring2);
             } else if (type === 'cockpit') {
-                const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 1.5), wireSky);
-                frame.position.y = -1.1;
-                const seat = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.7), wireAmber);
-                seat.position.set(0.6, -0.45, 0);
-                const monCenter = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.25), wireEmerald);
-                monCenter.position.set(-1.15, 0.45, 0);
-                const monL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.0), wireEmerald);
-                monL.position.set(-0.9, 0.45, 0.95);
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.18, 1.9), wireSky);
+                frame.position.y = -1.3;
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.35, 0.9), wireAmber);
+                seat.position.set(0.75, -0.5, 0);
+                const monCenter = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 1.6), wireEmerald);
+                monCenter.position.set(-1.45, 0.55, 0);
+                const monL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 1.3), wireEmerald);
+                monL.position.set(-1.15, 0.55, 1.2);
                 monL.rotation.y = 0.45;
-                const monR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 1.0), wireEmerald);
-                monR.position.set(-0.9, 0.45, -0.95);
+                const monR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 1.3), wireEmerald);
+                monR.position.set(-1.15, 0.55, -1.2);
                 monR.rotation.y = -0.45;
-                const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 10, 24), wireAmber);
-                wheel.position.set(-0.35, 0.1, 0);
+                const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 10, 28), wireAmber);
+                wheel.position.set(-0.45, 0.12, 0);
                 wheel.rotation.y = Math.PI / 2;
                 centerHoloGroup.add(frame, seat, monCenter, monL, monR, wheel);
             } else if (type === 'impact' || type === 'flow') {
                 for (let i = 0; i < 3; i++) {
-                    const torus = new THREE.Mesh(new THREE.TorusGeometry(1.4 + i * 0.55, 0.025, 10, 48), i === 1 ? wireEmerald : wireSky);
-                    torus.rotation.set(i * 0.7, i * 0.9, 0);
+                    const torus = new THREE.Mesh(
+                        new THREE.TorusGeometry(1.9 + i * 0.78, 0.03, 12, 64),
+                        i === 1 ? wireEmerald : wireSky
+                    );
+                    torus.rotation.set(i * 0.65, i * 0.85, 0);
                     centerHoloGroup.add(torus);
                 }
             } else {
-                const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), wireSky);
-                const orbit = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.025, 10, 64), wireEmerald);
+                const core = new THREE.Mesh(new THREE.IcosahedronGeometry(2.5, 1), wireSky);
+                const coreFill = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1, 1), coreGlow);
+                const orbit = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.03, 12, 80), wireEmerald);
                 orbit.rotation.x = Math.PI / 3;
-                centerHoloGroup.add(core, orbit);
+                centerHoloGroup.add(core, coreFill, orbit);
             }
         }
 
@@ -2021,12 +2653,30 @@
 
             const dt = Math.min(threeClock.getDelta(), 0.05);
 
-            if (centerHoloGroup) {
-                centerHoloGroup.rotation.y += dt * 0.22;
-                centerHoloGroup.rotation.x = Math.sin(threeClock.elapsedTime * 0.4) * 0.08;
+            // Плавна зміна кольорового настрою 3D-сцени під поточний слайд
+            if (currentAccentColor && targetAccentColor) {
+                currentAccentColor.lerp(targetAccentColor, 0.04);
+                currentSecondaryColor.lerp(targetSecondaryColor, 0.04);
+                if (keyLight) keyLight.color.copy(currentAccentColor);
+                if (accentLight) accentLight.color.copy(currentSecondaryColor);
+                if (domeMat) domeMat.color.copy(currentAccentColor);
+                if (eqRingMat) eqRingMat.color.copy(currentAccentColor);
+                if (floorPadRingMat) floorPadRingMat.color.copy(currentAccentColor);
+                if (horizonRingMat) horizonRingMat.color.copy(currentSecondaryColor);
             }
-            if (particlesMesh) {
-                particlesMesh.rotation.y -= dt * 0.03;
+
+            if (centerHoloGroup) {
+                holoScaleCurrent += (1 - holoScaleCurrent) * 0.08;
+                centerHoloGroup.scale.setScalar(holoScaleCurrent);
+                centerHoloGroup.rotation.y += dt * 0.20;
+                centerHoloGroup.rotation.x = Math.sin(threeClock.elapsedTime * 0.45) * 0.08;
+            }
+            if (particlesNear) {
+                particlesNear.rotation.y -= dt * 0.032;
+                particlesNear.position.y = Math.sin(threeClock.elapsedTime * 0.35) * 0.14;
+            }
+            if (particlesFar) {
+                particlesFar.rotation.y += dt * 0.014;
             }
 
             // Плавне обертання сферичного VR-купола при перегортанні або русі ПКМ
@@ -2036,19 +2686,22 @@
                 vrSphereDomeGroup.rotation.y = currentSphereYaw;
             }
 
+            // Синхронізація живого компаса азимуту з кутом сфери та поворотом погляду
+            updateAzimuthHud(currentSphereYaw, currentCamOffset.x);
+
             // М'який паралакс камери (ефект поворотів голови у VR-шоломі)
-            currentCamOffset.x += (mouseNorm.x * 0.65 - currentCamOffset.x) * 0.05;
-            currentCamOffset.y += (mouseNorm.y * 0.40 - currentCamOffset.y) * 0.05;
+            currentCamOffset.x += (mouseNorm.x * 0.72 - currentCamOffset.x) * 0.05;
+            currentCamOffset.y += (mouseNorm.y * 0.42 - currentCamOffset.y) * 0.05;
 
             camera.position.x = currentCamOffset.x;
-            camera.position.y = 1.8 + currentCamOffset.y;
-            camera.lookAt(0, 0.7, -1.8);
+            camera.position.y = 1.85 + currentCamOffset.y;
+            camera.lookAt(0, 0.75, -2.0);
 
             renderer.render(scene, camera);
         }
 
         /* =========================================================================
-         * 6. ПОДІЇ КЛАВІАТУРИ, МИШІ (ПАРАЛАКС + ЖЕСТ ПКМ) ТА СВАЙПІВ
+         * 6. ПОДІЇ КЛАВІАТУРИ, МИШІ (ПАРАЛАКС + БЛІК СКЛА + ЖЕСТ ПКМ) ТА СВАЙПІВ
          * ========================================================================= */
         function bindInteractions() {
             let isRmbDragging = false;
@@ -2072,14 +2725,25 @@
                 if (card) card.classList.add('slide-dragging');
             });
 
-            // Паралакс слайда / VR-камери та живий сферичний зсув при утриманні ПКМ
+            // Паралакс слайда / VR-камери, світловий блік по склу та сферичний зсув ПКМ
             window.addEventListener('pointermove', (e) => {
                 if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
                 mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
                 mouseNorm.y = -((e.clientY / window.innerHeight) * 2 - 1);
 
                 const card = document.getElementById('slide-card');
-                if (!card || isSlideAnimating) return;
+                if (!card) return;
+
+                // Динамічний світловий блік на просторовому склі слідом за курсором
+                const rect = card.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    const mx = ((e.clientX - rect.left) / rect.width) * 100;
+                    const my = ((e.clientY - rect.top) / rect.height) * 100;
+                    card.style.setProperty('--mx', `${mx.toFixed(1)}%`);
+                    card.style.setProperty('--my', `${my.toFixed(1)}%`);
+                }
+
+                if (isSlideAnimating) return;
 
                 if (isRmbDragging) {
                     rmbDeltaX = e.clientX - rmbStartX;
@@ -2091,8 +2755,8 @@
                     return;
                 }
 
-                const rotY = mouseNorm.x * 2.2;
-                const rotX = mouseNorm.y * 1.6;
+                const rotY = mouseNorm.x * 2.4;
+                const rotX = mouseNorm.y * 1.7;
                 card.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
             });
 
@@ -2111,7 +2775,7 @@
                 } else if (rmbDeltaX > SWIPE_THRESHOLD && currentSlideIndex > 0) {
                     prevSlide();
                 } else if (card) {
-                    card.style.transform = `rotateX(${mouseNorm.y * 1.6}deg) rotateY(${mouseNorm.x * 2.2}deg)`;
+                    card.style.transform = `rotateX(${mouseNorm.y * 1.7}deg) rotateY(${mouseNorm.x * 2.4}deg)`;
                 }
                 rmbDeltaX = 0;
             };
@@ -2184,6 +2848,7 @@
 
         window.onload = function () {
             initBrandAssets();
+            initAzimuthHud();
             initThreeScene();
             bindInteractions();
             updateTimerDisplay();
