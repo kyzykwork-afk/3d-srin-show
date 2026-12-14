@@ -601,6 +601,33 @@
                 line-height: 1.3 !important;
             }
         }
+
+        /* Лазерний трасер VR-маніпулятора (поверх інтерфейсу, не блокує кліки) */
+        #vr-ray-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 60;
+            pointer-events: none;
+            opacity: 1;
+            transition: opacity 0.22s ease;
+        }
+
+        body.vr-ray-paused #vr-ray-canvas {
+            opacity: 0;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            body.vr-ray-active:not(.vr-ray-paused),
+            body.vr-ray-active:not(.vr-ray-paused) * {
+                cursor: none !important;
+            }
+            body.vr-ray-active:not(.vr-ray-paused) input,
+            body.vr-ray-active:not(.vr-ray-paused) textarea {
+                cursor: text !important;
+            }
+        }
     </style>
 </head>
 <body class="relative w-full h-full">
@@ -973,6 +1000,9 @@
     <div id="vr-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 vr-hud-pill px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-sky-200 border-sky-400/50 shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300">
         Повідомлення
     </div>
+
+    <!-- 7. ПОЛОТНО ЛАЗЕРНОГО ТРАСЕРА VR-МАНІПУЛЯТОРА -->
+    <canvas id="vr-ray-canvas" aria-hidden="true"></canvas>
 
     <script>
         /* =========================================================================
@@ -2273,6 +2303,7 @@
             pauseSlideAudio();
             currentDemoKey = key;
             isDemoOpen = true;
+            syncVrRayVisibility();
 
             const modal = document.getElementById('vr-demo-modal');
             const iframe = document.getElementById('demo-iframe');
@@ -2323,6 +2354,7 @@
 
         function closeDemoModal() {
             isDemoOpen = false;
+            syncVrRayVisibility();
             const modal = document.getElementById('vr-demo-modal');
             const iframe = document.getElementById('demo-iframe');
             modal.classList.remove('is-open');
@@ -2719,6 +2751,7 @@
             window.addEventListener('mousedown', (e) => {
                 if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating || e.button !== 2) return;
                 isRmbDragging = true;
+                vrRay.isRmbDragging = true;
                 rmbStartX = e.clientX;
                 rmbDeltaX = 0;
                 const card = document.getElementById('slide-card');
@@ -2764,6 +2797,7 @@
             const finishRmbDrag = () => {
                 if (!isRmbDragging) return;
                 isRmbDragging = false;
+                vrRay.isRmbDragging = false;
                 rmbDragYawOffset = 0;
 
                 const card = document.getElementById('slide-card');
@@ -2811,6 +2845,8 @@
                     prevSlide();
                 } else if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') {
                     toggleFullscreen();
+                } else if (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д') {
+                    toggleVrRay();
                 }
             });
 
@@ -2835,6 +2871,312 @@
         }
 
         /* =========================================================================
+         * 6.5 ЛАЗЕРНИЙ ТРАСЕР VR-МАНІПУЛЯТОРА (RAYCAST POINTER)
+         * ========================================================================= */
+        const vrRay = {
+            supported: false,
+            enabled: true,
+            visible: false,
+            x: 0,
+            y: 0,
+            midX: 0,
+            midY: 0,
+            hover: false,
+            hoverMix: 0,
+            pressed: false,
+            pressMix: 0,
+            isRmbDragging: false,
+            trail: [],
+            ripples: [],
+            canvas: null,
+            ctx: null,
+            w: 0,
+            h: 0,
+            dpr: 1
+        };
+
+        function syncVrRayVisibility() {
+            const shouldPause = !vrRay.supported || !vrRay.enabled || isDemoOpen;
+            document.body.classList.toggle('vr-ray-paused', shouldPause);
+            if (shouldPause && vrRay.ctx) {
+                vrRay.ctx.clearRect(0, 0, vrRay.w, vrRay.h);
+            }
+        }
+
+        function toggleVrRay() {
+            if (!vrRay.supported) return;
+            vrRay.enabled = !vrRay.enabled;
+            syncVrRayVisibility();
+            showToast(vrRay.enabled ? 'Лазерний трасер VR-маніпулятора УВІМКНЕНО (клавіша L)' : 'Стандартний курсор миші (клавіша L — повернути трасер)');
+        }
+
+        function getQuadraticPoint(t, p0x, p0y, p1x, p1y, p2x, p2y) {
+            const inv = 1 - t;
+            return {
+                x: inv * inv * p0x + 2 * inv * t * p1x + t * t * p2x,
+                y: inv * inv * p0y + 2 * inv * t * p1y + t * t * p2y
+            };
+        }
+
+        function initVrRayPointer() {
+            const isFinePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+            const canvas = document.getElementById('vr-ray-canvas');
+            if (!isFinePointer || !canvas) return;
+
+            vrRay.supported = true;
+            vrRay.canvas = canvas;
+            vrRay.ctx = canvas.getContext('2d');
+            document.body.classList.add('vr-ray-active');
+
+            const resizeRayCanvas = () => {
+                vrRay.w = window.innerWidth;
+                vrRay.h = window.innerHeight;
+                vrRay.dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.floor(vrRay.w * vrRay.dpr);
+                canvas.height = Math.floor(vrRay.h * vrRay.dpr);
+                vrRay.ctx.setTransform(vrRay.dpr, 0, 0, vrRay.dpr, 0, 0);
+            };
+            resizeRayCanvas();
+            window.addEventListener('resize', resizeRayCanvas);
+
+            const interactiveSelector = 'button, a, [onclick], #slide-audio-bar-wrap, .vr-sphere-ghost, .vr-edge-nav, input, textarea';
+
+            const updateHoverState = (target) => {
+                if (!target || typeof target.closest !== 'function') {
+                    vrRay.hover = false;
+                    return;
+                }
+                vrRay.hover = Boolean(target.closest(interactiveSelector));
+            };
+
+            window.addEventListener('pointermove', (e) => {
+                if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+                const firstShow = !vrRay.visible;
+                vrRay.visible = true;
+                vrRay.x = e.clientX;
+                vrRay.y = e.clientY;
+                if (firstShow) {
+                    vrRay.midX = e.clientX;
+                    vrRay.midY = e.clientY;
+                }
+                updateHoverState(e.target);
+
+                const now = performance.now();
+                vrRay.trail.push({ x: e.clientX, y: e.clientY, t: now });
+                if (vrRay.trail.length > 16) vrRay.trail.shift();
+            }, { passive: true });
+
+            window.addEventListener('pointerdown', (e) => {
+                if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+                if (isDemoOpen || !vrRay.enabled) return;
+                vrRay.visible = true;
+                vrRay.x = e.clientX;
+                vrRay.y = e.clientY;
+                if (e.button === 0) {
+                    vrRay.pressed = true;
+                    vrRay.ripples.push({ x: e.clientX, y: e.clientY, start: performance.now(), maxR: vrRay.hover ? 36 : 26 });
+                }
+            }, { passive: true });
+
+            window.addEventListener('pointerup', (e) => {
+                if (e.button === 0) vrRay.pressed = false;
+            }, { passive: true });
+
+            document.addEventListener('mouseleave', () => {
+                vrRay.visible = false;
+                vrRay.pressed = false;
+                vrRay.trail.length = 0;
+            });
+
+            window.addEventListener('blur', () => {
+                vrRay.visible = false;
+                vrRay.pressed = false;
+                vrRay.isRmbDragging = false;
+                vrRay.trail.length = 0;
+            });
+
+            syncVrRayVisibility();
+
+            const renderVrRay = (now) => {
+                requestAnimationFrame(renderVrRay);
+                const ctx = vrRay.ctx;
+                if (!ctx) return;
+
+                ctx.clearRect(0, 0, vrRay.w, vrRay.h);
+                if (!vrRay.enabled || isDemoOpen || !vrRay.visible) return;
+
+                const slide = SLIDES[currentSlideIndex];
+                const theme = (slide && SCENE_THEMES[slide.sceneType]) || SCENE_THEMES.pillars;
+                const accentRgb = vrRay.hover ? '52, 211, 153' : theme.accentRgb;
+                const beamRgb = theme.accentRgb;
+
+                // Плавна інтерполяція станів наведення та натискання тригера
+                vrRay.hoverMix += ((vrRay.hover ? 1 : 0) - vrRay.hoverMix) * 0.18;
+                vrRay.pressMix += ((vrRay.pressed ? 1 : 0) - vrRay.pressMix) * 0.28;
+
+                // Точка випромінювання віртуального правого контролера VR у нижній правій зоні огляду
+                const ox = vrRay.w * 0.78 + (vrRay.x - vrRay.w * 0.5) * 0.16;
+                const oy = vrRay.h + 26 + (vrRay.y - vrRay.h * 0.5) * 0.04;
+
+                // Контрольна точка кривої променя з легкою інерцією кисті
+                const targetMidX = (ox + vrRay.x) * 0.5 + (vrRay.x - ox) * 0.08;
+                const targetMidY = (oy + vrRay.y) * 0.5 - Math.max(28, Math.hypot(vrRay.x - ox, vrRay.y - oy) * 0.11);
+                vrRay.midX += (targetMidX - vrRay.midX) * 0.22;
+                vrRay.midY += (targetMidY - vrRay.midY) * 0.22;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                // 1. Світловий шлейф руху (трасерний хвіст за точкою прицілу)
+                const trailLifetime = 175;
+                while (vrRay.trail.length > 0 && now - vrRay.trail[0].t > trailLifetime) {
+                    vrRay.trail.shift();
+                }
+                if (vrRay.trail.length > 1) {
+                    for (let i = 1; i < vrRay.trail.length; i++) {
+                        const p0 = vrRay.trail[i - 1];
+                        const p1 = vrRay.trail[i];
+                        const ageRatio = 1 - (now - p1.t) / trailLifetime;
+                        const progress = i / vrRay.trail.length;
+                        const alpha = Math.max(0, ageRatio * progress * 0.42);
+                        ctx.beginPath();
+                        ctx.moveTo(p0.x, p0.y);
+                        ctx.lineTo(p1.x, p1.y);
+                        ctx.strokeStyle = `rgba(${accentRgb}, ${alpha.toFixed(3)})`;
+                        ctx.lineWidth = 1.2 + progress * 3.2;
+                        ctx.stroke();
+                    }
+                }
+
+                // 2. Об'ємне зовнішнє світіння лазерного променя
+                const glowGrad = ctx.createLinearGradient(ox, oy, vrRay.x, vrRay.y);
+                glowGrad.addColorStop(0.0, `rgba(${beamRgb}, 0.02)`);
+                glowGrad.addColorStop(0.45, `rgba(${beamRgb}, ${(0.12 + vrRay.hoverMix * 0.06 + vrRay.pressMix * 0.08).toFixed(3)})`);
+                glowGrad.addColorStop(1.0, `rgba(${accentRgb}, ${(0.28 + vrRay.hoverMix * 0.12 + vrRay.pressMix * 0.14).toFixed(3)})`);
+
+                ctx.beginPath();
+                ctx.moveTo(ox, oy);
+                ctx.quadraticCurveTo(vrRay.midX, vrRay.midY, vrRay.x, vrRay.y);
+                ctx.strokeStyle = glowGrad;
+                ctx.lineWidth = 10 + vrRay.hoverMix * 3 + vrRay.pressMix * 4;
+                ctx.stroke();
+
+                // 3. Основний сфокусований лазерний промінь VR-маніпулятора
+                const coreGrad = ctx.createLinearGradient(ox, oy, vrRay.x, vrRay.y);
+                coreGrad.addColorStop(0.0, `rgba(${beamRgb}, 0.04)`);
+                coreGrad.addColorStop(0.35, `rgba(${beamRgb}, ${(0.34 + vrRay.hoverMix * 0.15).toFixed(3)})`);
+                coreGrad.addColorStop(0.82, `rgba(${accentRgb}, ${(0.78 + vrRay.pressMix * 0.18).toFixed(3)})`);
+                coreGrad.addColorStop(1.0, 'rgba(240, 249, 255, 0.96)');
+
+                ctx.beginPath();
+                ctx.moveTo(ox, oy);
+                ctx.quadraticCurveTo(vrRay.midX, vrRay.midY, vrRay.x, vrRay.y);
+                ctx.strokeStyle = coreGrad;
+                ctx.lineWidth = 1.85 + vrRay.hoverMix * 0.55 + vrRay.pressMix * 0.85;
+                ctx.stroke();
+
+                // 4. Рухомі світлові імпульси (трасерні пакети), що біжать уздовж променя до точки дотику
+                const pulseCount = 3;
+                const speed = vrRay.isRmbDragging ? 0.0014 : 0.00085;
+                for (let i = 0; i < pulseCount; i++) {
+                    const tHead = (now * speed + i / pulseCount) % 1;
+                    const tTail = Math.max(0, tHead - 0.065);
+                    const pTail = getQuadraticPoint(tTail, ox, oy, vrRay.midX, vrRay.midY, vrRay.x, vrRay.y);
+                    const pHead = getQuadraticPoint(tHead, ox, oy, vrRay.midX, vrRay.midY, vrRay.x, vrRay.y);
+                    const fade = Math.sin(tHead * Math.PI);
+                    ctx.beginPath();
+                    ctx.moveTo(pTail.x, pTail.y);
+                    ctx.lineTo(pHead.x, pHead.y);
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${(fade * (0.55 + vrRay.hoverMix * 0.25)).toFixed(3)})`;
+                    ctx.lineWidth = 2.1 + fade * 1.4;
+                    ctx.stroke();
+                }
+
+                // 5. Хвилі кліку (імпульс натискання тригера)
+                for (let i = vrRay.ripples.length - 1; i >= 0; i--) {
+                    const r = vrRay.ripples[i];
+                    const p = (now - r.start) / 340;
+                    if (p >= 1) {
+                        vrRay.ripples.splice(i, 1);
+                        continue;
+                    }
+                    const ease = 1 - Math.pow(1 - p, 3);
+                    const radius = 5 + ease * r.maxR;
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(${accentRgb}, ${((1 - p) * 0.78).toFixed(3)})`;
+                    ctx.lineWidth = 1.8 * (1 - p * 0.5);
+                    ctx.stroke();
+                }
+
+                // 6. Світлова пляма контакту лазера з голографічною поверхнею
+                const hitRadius = 18 + vrRay.hoverMix * 7 + vrRay.pressMix * 6;
+                const hitGlow = ctx.createRadialGradient(vrRay.x, vrRay.y, 0, vrRay.x, vrRay.y, hitRadius);
+                hitGlow.addColorStop(0.0, `rgba(255, 255, 255, ${(0.55 + vrRay.pressMix * 0.3).toFixed(3)})`);
+                hitGlow.addColorStop(0.32, `rgba(${accentRgb}, ${(0.34 + vrRay.hoverMix * 0.14).toFixed(3)})`);
+                hitGlow.addColorStop(1.0, `rgba(${accentRgb}, 0)`);
+                ctx.fillStyle = hitGlow;
+                ctx.beginPath();
+                ctx.arc(vrRay.x, vrRay.y, hitRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 7. Голографічний приціл у точці курсора
+                const ringR = (10.5 + vrRay.hoverMix * 4.5) * (1 - vrRay.pressMix * 0.24);
+                ctx.beginPath();
+                ctx.arc(vrRay.x, vrRay.y, ringR, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(${accentRgb}, ${(0.52 + vrRay.hoverMix * 0.38).toFixed(3)})`;
+                ctx.lineWidth = 1.25 + vrRay.hoverMix * 0.45;
+                ctx.stroke();
+
+                // 4 тонкі перехресні мітки захоплення цілі при наведенні на інтерактивний елемент
+                if (vrRay.hoverMix > 0.04) {
+                    const spin = now * 0.0014;
+                    const tickInner = ringR + 2.5;
+                    const tickOuter = ringR + 6.5;
+                    ctx.strokeStyle = `rgba(224, 242, 254, ${(vrRay.hoverMix * 0.9).toFixed(3)})`;
+                    ctx.lineWidth = 1.4;
+                    for (let k = 0; k < 4; k++) {
+                        const a = spin + k * (Math.PI / 2);
+                        ctx.beginPath();
+                        ctx.moveTo(vrRay.x + Math.cos(a) * tickInner, vrRay.y + Math.sin(a) * tickInner);
+                        ctx.lineTo(vrRay.x + Math.cos(a) * tickOuter, vrRay.y + Math.sin(a) * tickOuter);
+                        ctx.stroke();
+                    }
+                }
+
+                // Індикатор захоплення VR-сфери при утриманні правої кнопки миші (ПКМ)
+                if (vrRay.isRmbDragging) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.lineWidth = 1.8;
+                    const off = ringR + 8;
+                    // Ліва стрілка
+                    ctx.beginPath();
+                    ctx.moveTo(vrRay.x - off - 4, vrRay.y);
+                    ctx.lineTo(vrRay.x - off + 1, vrRay.y - 4.5);
+                    ctx.moveTo(vrRay.x - off - 4, vrRay.y);
+                    ctx.lineTo(vrRay.x - off + 1, vrRay.y + 4.5);
+                    // Права стрілка
+                    ctx.moveTo(vrRay.x + off + 4, vrRay.y);
+                    ctx.lineTo(vrRay.x + off - 1, vrRay.y - 4.5);
+                    ctx.moveTo(vrRay.x + off + 4, vrRay.y);
+                    ctx.lineTo(vrRay.x + off - 1, vrRay.y + 4.5);
+                    ctx.stroke();
+                }
+
+                // Точна центральна лазерна точка (нульова затримка для точного кліку)
+                ctx.beginPath();
+                ctx.arc(vrRay.x, vrRay.y, 2.7 + vrRay.pressMix * 0.8, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+
+                ctx.restore();
+            };
+
+            requestAnimationFrame(renderVrRay);
+        }
+
+        /* =========================================================================
          * 7. ЗАПУСК ДОДАТКУ ПІСЛЯ ЗАВАНТАЖЕННЯ СТОРІНКИ
          * ========================================================================= */
         function initBrandAssets() {
@@ -2851,6 +3193,7 @@
             initAzimuthHud();
             initThreeScene();
             bindInteractions();
+            initVrRayPointer();
             updateTimerDisplay();
             renderSlide(0, 0);
             animateVR();
