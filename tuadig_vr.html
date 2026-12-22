@@ -569,6 +569,31 @@
             opacity: 1;
         }
 
+        /* Неонова скляна рамка для GIF-демонстрацій у модалках Слайда 5 */
+        .xr-gif-frame {
+            position: relative;
+            border-radius: 1rem;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 40%, rgba(12, 24, 52, 0.92), rgba(3, 7, 18, 0.98));
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.42);
+            box-shadow:
+                0 16px 36px -12px rgba(0, 0, 0, 0.86),
+                0 0 24px rgba(var(--vr-accent-rgb), 0.16),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+        .xr-gif-img {
+            display: block;
+            width: 100%;
+            max-height: 44vh;
+            object-fit: contain;
+            background: #030712;
+        }
+        @media (max-width: 767px) {
+            .xr-gif-img {
+                max-height: 36vh;
+            }
+        }
+
         /* Компактна адаптація для невисоких екранів, щоб уникати скролу */
         @media (max-height: 820px) {
             #slide-body {
@@ -689,6 +714,11 @@
             z-index: 15;
             opacity: 0.22;
             pointer-events: none;
+        }
+        @media (min-width: 1024px) {
+            body.vr-xr-modal-open #vr-avatar-widget {
+                opacity: 0.82;
+            }
         }
         body.vr-modal-open #vr-avatar-widget * {
             pointer-events: none !important;
@@ -1357,12 +1387,12 @@
         </div>
     </div>
 
-    <!-- 6.1 ІНФОРМАЦІЙНА ДОВІДКА ПО ТЕХНОЛОГІЯХ XR (МОДАЛЬНЕ ВІКНО) -->
-    <div id="xr-info-modal" onclick="if (event.target === this) closeXrInfoModal()" class="vr-modal-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
-        <div class="vr-modal-panel vr-glass w-full max-w-xl rounded-3xl p-5 sm:p-6 border-sky-400/50 shadow-2xl space-y-4">
+    <!-- 6.1 ІНФОРМАЦІЙНА ДОВІДКА ПО ТЕХНОЛОГІЯХ XR ТА ВПРОВАДЖЕННЮ В TUADIG (МОДАЛЬНЕ ВІКНО СЛАЙДА 5) -->
+    <div id="xr-info-modal" onclick="event.stopPropagation(); if (event.target === this) closeXrInfoModal()" class="vr-modal-backdrop fixed inset-0 z-50 bg-slate-950/78 backdrop-blur-md p-4 sm:p-6 flex items-center justify-center">
+        <div onclick="event.stopPropagation()" class="vr-modal-panel vr-glass w-full max-w-4xl max-h-[calc(100dvh-32px)] overflow-y-auto custom-scroll rounded-3xl p-4 sm:p-5 lg:p-6 border-sky-400/50 shadow-2xl space-y-3.5 sm:space-y-4">
             <div class="vr-glass-rim" aria-hidden="true"></div>
             <!-- Заголовок модального вікна -->
-            <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-3">
+            <div class="flex items-start justify-between gap-3 border-b border-sky-400/25 pb-2.5 sm:pb-3">
                 <div class="space-y-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span id="xr-modal-code" class="font-mono-hud text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40">AR</span>
@@ -1372,43 +1402,63 @@
                         Доповнена реальність
                     </h3>
                 </div>
-                <button onclick="closeXrInfoModal()" title="Закрити (Esc)" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center shrink-0">
+                <button type="button" onclick="event.stopPropagation(); closeXrInfoModal()" title="Закрити (Esc)" aria-label="Закрити" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 hover:border-rose-400 transition flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
 
-            <!-- Прогрес-бар співвідношення реального та цифрового середовища -->
-            <div class="rounded-2xl bg-slate-900/80 border border-slate-700/80 p-3.5 space-y-2">
-                <div class="flex items-center justify-between text-[11px] font-mono-hud font-bold">
-                    <span class="text-emerald-300 inline-flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-                        Реальний світ: <span id="xr-real-pct">90%</span>
-                    </span>
-                    <span class="text-sky-300 inline-flex items-center gap-1.5">
-                        Цифрове середовище: <span id="xr-digital-pct">10%</span>
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                    </span>
+            <!-- Двоколонковий макет на широких екранах (GIF ліворуч + повний опис праворуч), одна колонка на смартфонах -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                <!-- Ліва колонка: жива GIF-анімація технології -->
+                <div id="xr-modal-media-wrap" class="md:col-span-6 space-y-1.5">
+                    <div class="xr-gif-frame">
+                        <img id="xr-modal-gif" src="" alt="" class="xr-gif-img" decoding="async" onerror="handleXrGifError(this)">
+                    </div>
+                    <div class="flex items-center justify-between px-1">
+                        <span class="font-mono-hud text-[10px] uppercase tracking-wider text-sky-300/85 font-bold inline-flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(16,185,129,0.9)]"></span>
+                            Візуалізація технології
+                        </span>
+                        <span id="xr-modal-gif-tag" class="font-mono-hud text-[10px] text-slate-400">GIF</span>
+                    </div>
                 </div>
-                <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex border border-slate-700">
-                    <div id="xr-bar-real" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 90%"></div>
-                    <div id="xr-bar-digital" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-300" style="width: 10%"></div>
+
+                <!-- Права колонка: існуючий опис технології без скорочень -->
+                <div id="xr-modal-text-col" class="md:col-span-6 space-y-3">
+                    <!-- Прогрес-бар співвідношення реального та цифрового середовища -->
+                    <div id="xr-ratio-box" class="rounded-2xl bg-slate-900/80 border border-slate-700/80 p-3 space-y-2">
+                        <div class="flex items-center justify-between gap-2 text-[11px] font-mono-hud font-bold flex-wrap">
+                            <span class="text-emerald-300 inline-flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                                Реальний світ: <span id="xr-real-pct">90%</span>
+                            </span>
+                            <span class="text-sky-300 inline-flex items-center gap-1.5">
+                                Цифрове середовище: <span id="xr-digital-pct">10%</span>
+                                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                            </span>
+                        </div>
+                        <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden flex border border-slate-700">
+                            <div id="xr-bar-real" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 90%"></div>
+                            <div id="xr-bar-digital" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-300" style="width: 10%"></div>
+                        </div>
+                        <p id="xr-bar-caption" class="text-[11px] text-slate-400 text-center hidden"></p>
+                    </div>
+
+                    <!-- Суть технології / Основний опис -->
+                    <div class="space-y-1">
+                        <span id="xr-desc-label" class="font-mono-hud text-[10px] uppercase tracking-wider text-sky-400 font-bold">Суть технології</span>
+                        <p id="xr-modal-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+                    </div>
+
+                    <!-- Застосування в аграрній ПТО / Додатковий блок -->
+                    <div id="xr-pto-box" class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3 space-y-1">
+                        <span class="font-mono-hud text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="18" cy="18" r="2"/><path d="M5 13V7h6l2 4h5a2 2 0 0 1 2 2v3h-1"/><path d="M11 17h5"/></svg>
+                            <span id="xr-pto-label">Застосування в аграрній ПТО</span>
+                        </span>
+                        <p id="xr-modal-pto" class="text-xs sm:text-sm text-emerald-100 leading-relaxed"></p>
+                    </div>
                 </div>
-                <p id="xr-bar-caption" class="text-[11px] text-slate-400 text-center hidden"></p>
-            </div>
-
-            <!-- Суть технології -->
-            <div class="space-y-1.5">
-                <span class="font-mono-hud text-[10px] uppercase tracking-wider text-sky-400 font-bold">Суть технології</span>
-                <p id="xr-modal-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
-            </div>
-
-            <!-- Застосування в аграрній ПТО -->
-            <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-3.5 space-y-1.5">
-                <span class="font-mono-hud text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="18" cy="18" r="2"/><path d="M5 13V7h6l2 4h5a2 2 0 0 1 2 2v3h-1"/><path d="M11 17h5"/></svg>
-                    Застосування в аграрній ПТО
-                </span>
-                <p id="xr-modal-pto" class="text-xs sm:text-sm text-emerald-100 leading-relaxed"></p>
             </div>
         </div>
     </div>
@@ -1595,13 +1645,16 @@
         };
 
         /* =========================================================================
-         * 1.1 ДОВІДНИК ТЕХНОЛОГІЙ ШКАЛИ XR ДЛЯ СЛАЙДА 05
+         * 1.1 ДОВІДНИК ТЕХНОЛОГІЙ ШКАЛИ XR ТА ВПРОВАДЖЕННЯ В TUADIG ДЛЯ СЛАЙДА 05
          * ========================================================================= */
         const XR_TECH_INFO = {
             ar: {
                 code: 'AR',
                 en: 'Augmented Reality',
                 title: 'Доповнена реальність',
+                gif: 'gif/tech_ar_assisted.gif',
+                gifAlt: 'AR-асистенти та доповнена реальність',
+                showRatio: true,
                 realPct: 90,
                 digitalPct: 10,
                 realLabel: '90%',
@@ -1614,6 +1667,9 @@
                 code: 'MR',
                 en: 'Mixed Reality',
                 title: 'Змішана реальність',
+                gif: 'gif/tech_mr_mixed_reality.gif',
+                gifAlt: 'MR-технології (змішана реальність)',
+                showRatio: true,
                 realPct: 50,
                 digitalPct: 50,
                 realLabel: '50%',
@@ -1626,6 +1682,9 @@
                 code: 'VR',
                 en: 'Virtual Reality',
                 title: 'Віртуальна реальність',
+                gif: 'gif/tech_vr_simulator.gif',
+                gifAlt: 'VR-тренажери та симулятори',
+                showRatio: true,
                 realPct: 0,
                 digitalPct: 100,
                 realLabel: '0%',
@@ -1638,6 +1697,9 @@
                 code: 'XR',
                 en: 'Extended Reality',
                 title: 'Розширена реальність',
+                gif: 'gif/tech_xr_extended_reality.gif',
+                gifAlt: 'XR (розширена реальність)',
+                showRatio: true,
                 realPct: 50,
                 digitalPct: 50,
                 realLabel: 'Реальність (AR)',
@@ -1645,6 +1707,78 @@
                 barCaption: 'XR об’єднує весь спектр технологій занурення: від 360°-турів і AR на смартфоні до MR та VR-шоломів.',
                 desc: 'Узагальнювальний («парасольковий») термін, який охоплює весь спектр імерсивних технологій — доповнену (AR), змішану (MR) та віртуальну (VR) реальність, дозволяючи обирати оптимальний рівень занурення під кожне навчальне завдання.',
                 pto: 'Поєднання всіх рівнів занурення (від 360°-турів на смартфоні до VR-шоломів) у єдину навчальну екосистему проєкту TUADIG.'
+            },
+            tour360: {
+                code: '360°',
+                en: 'Virtual Tour // Workshop',
+                title: '360°-панорами та віртуальні тури',
+                gif: 'gif/tech_360_virtual_tour.gif',
+                gifAlt: '360° панорами та віртуальні тури (навчальна майстерня)',
+                showRatio: false,
+                realPct: 100,
+                digitalPct: 0,
+                realLabel: '',
+                digitalLabel: '',
+                barCaption: '',
+                desc: 'Інтерактивне ознайомлення з навчальними майстернями, полігонами та сучасною сільгосптехнікою. Користувач може вільно оглядати приміщення на 360°, переходити між локаціями й вивчати обладнання ще до фізичного заняття.',
+                pto: 'Попереднє знайомство учнів із робочими зонами навчальної майстерні, розташуванням стендів, техніки та елементами робочого місця прямо з ПК, смартфона чи VR-шолома.'
+            },
+            safety: {
+                code: 'SAFETY',
+                en: 'VR Safety Scenarios',
+                title: 'Сценарії з охорони праці',
+                gif: 'gif/tech_safety_scenarios.gif',
+                gifAlt: 'Сценарії з охорони праці',
+                showRatio: false,
+                realPct: 0,
+                digitalPct: 100,
+                realLabel: '',
+                digitalLabel: '',
+                barCaption: '',
+                desc: 'Безпечне, контрольоване й екологічне відпрацювання дій в аварійних ситуаціях до виходу в реальне поле. Дозволяє багаторазово тренувати виявлення ризиків і правильний алгоритм реагування без загрози для життя.',
+                pto: 'Моделювання критичних виробничих ситуацій у майстерні та на полігоні (перевірка огороджень, засобів захисту, аварійна зупинка техніки) із подальшим дебрифінгом.'
+            }
+        };
+
+        /* =========================================================================
+         * 1.2 ДОВІДНИК ПАНЕЛЕЙ АПАРАТНИХ СИМУЛЯТОРІВ ДЛЯ СЛАЙДА 06 (GIF-ДЕМОНСТРАЦІЇ)
+         * ========================================================================= */
+        const SLIDE6_TECH_INFO = {
+            s6_tractor: {
+                code: 'ПТО',
+                en: 'Tractor Simulator // TUADIG',
+                title: 'Симулятор трактора (рекомендовані вимоги)',
+                gif: 'gif/s6%20tech_tractor_simulator.gif',
+                gifAlt: 'Симулятор трактора (рекомендовані вимоги)',
+                showRatio: false,
+                descLabel: 'Керування',
+                desc: 'Керування: кермо зі зворотним зв’язком (Force Feedback), педалі (акселератор, гальмо, опц. зчеплення), КПП, джойстик гідравліки / фронтального навантажувача, задній огляд (або VR-окуляри).',
+                ptoLabel: 'Базові сценарії',
+                pto: 'Базові сценарії: реверс із причепом, оранка, боронування, посів, збирання врожаю, транспортні роботи.'
+            },
+            s6_agrodrone: {
+                code: 'АГРОДРОН',
+                en: 'Agrodrone Simulator // TUADIG',
+                title: 'Симулятор агродрона',
+                gif: 'gif/s6%20tech_agrodrone_simulator.gif',
+                gifAlt: 'Симулятор агродрона',
+                showRatio: false,
+                descLabel: 'Базові сценарії',
+                desc: 'Базово: моніторинг посівів та картографування полів.',
+                ptoLabel: 'Опційні можливості',
+                pto: 'Опційно: обприскування, посів, аналіз стану культур та підтримка рішень.'
+            },
+            s6_instructor: {
+                code: 'КОНТРОЛЬ',
+                en: 'Instructor Control System',
+                title: 'Система контролю викладача',
+                gif: 'gif/s6%20tech_instructor_control.gif',
+                gifAlt: 'Система контролю викладача',
+                showRatio: false,
+                descLabel: 'Можливості системи',
+                desc: 'Онлайн-управління вправами й учнями, автоматичний запис результатів, моніторинг успішності (з підтримкою англійської мови).',
+                ptoLabel: '',
+                pto: ''
             }
         };
 
@@ -1876,7 +2010,7 @@
                             </div>
 
                             <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                                <button onclick="openXrInfoModal('ar')" class="vr-card text-left group rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/40 p-3 transition flex flex-col justify-between gap-2">
+                                <button type="button" onclick="openXrInfoModal('ar', event)" class="vr-card text-left group rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-emerald-300">AR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">90% реал / 10% цифра</span>
@@ -1891,7 +2025,7 @@
                                     </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('mr')" class="vr-card text-left group rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/40 p-3 transition flex flex-col justify-between gap-2">
+                                <button type="button" onclick="openXrInfoModal('mr', event)" class="vr-card text-left group rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-sky-300">MR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-200 border border-sky-400/30">50% реал / 50% цифра</span>
@@ -1906,7 +2040,7 @@
                                     </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('vr')" class="vr-card text-left group rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/40 p-3 transition flex flex-col justify-between gap-2">
+                                <button type="button" onclick="openXrInfoModal('vr', event)" class="vr-card text-left group rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/40 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-indigo-300">VR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">0% реал / 100% цифра</span>
@@ -1920,7 +2054,7 @@
                                     </div>
                                 </button>
 
-                                <button onclick="openXrInfoModal('xr')" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/15 to-emerald-500/15 hover:from-sky-500/25 hover:to-emerald-500/25 border border-amber-400/45 p-3 transition flex flex-col justify-between gap-2">
+                                <button type="button" onclick="openXrInfoModal('xr', event)" class="vr-card text-left group rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/15 to-emerald-500/15 hover:from-sky-500/25 hover:to-emerald-500/25 border border-amber-400/45 p-3 transition flex flex-col justify-between gap-2">
                                     <div class="flex items-center justify-between gap-1.5 w-full">
                                         <span class="font-mono-hud text-sm sm:text-base font-extrabold text-amber-300">XR</span>
                                         <span class="font-mono-hud text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35">Уся шкала</span>
@@ -1940,25 +2074,31 @@
                                 Як це впроваджується в TUADIG
                             </span>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                                <div class="vr-card rounded-2xl bg-slate-900/75 border border-indigo-400/35 p-3 space-y-1.5">
-                                    <h3 class="font-bold text-white text-xs sm:text-sm flex items-center gap-2">
-                                        <span class="vr-icon-sm bg-indigo-500/15 border border-indigo-400/35 text-indigo-300">${ICONS.globe}</span>
-                                        <span>360°-панорами та віртуальні тури</span>
-                                    </h3>
+                                <button type="button" onclick="openXrInfoModal('tour360', event)" class="vr-card text-left group rounded-2xl bg-slate-900/75 hover:bg-indigo-500/15 border border-indigo-400/35 hover:border-indigo-300/70 p-3 space-y-1.5 transition flex flex-col justify-start">
+                                    <div class="flex items-center justify-between gap-2 w-full">
+                                        <h3 class="font-bold text-white group-hover:text-indigo-200 text-xs sm:text-sm flex items-center gap-2 transition">
+                                            <span class="vr-icon-sm bg-indigo-500/15 border border-indigo-400/35 text-indigo-300">${ICONS.globe}</span>
+                                            <span>360°-панорами та віртуальні тури</span>
+                                        </h3>
+                                        <span class="font-mono-hud text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 shrink-0">GIF</span>
+                                    </div>
                                     <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                         Інтерактивне ознайомлення з навчальними майстернями, полігонами та сучасною сільгосптехнікою.
                                     </p>
-                                </div>
+                                </button>
 
-                                <div class="vr-card rounded-2xl bg-slate-900/75 border border-emerald-400/35 p-3 space-y-1.5">
-                                    <h3 class="font-bold text-white text-xs sm:text-sm flex items-center gap-2">
-                                        <span class="vr-icon-sm bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">${ICONS.shield}</span>
-                                        <span>Сценарії з охорони праці</span>
-                                    </h3>
+                                <button type="button" onclick="openXrInfoModal('safety', event)" class="vr-card text-left group rounded-2xl bg-slate-900/75 hover:bg-emerald-500/15 border border-emerald-400/35 hover:border-emerald-300/70 p-3 space-y-1.5 transition flex flex-col justify-start">
+                                    <div class="flex items-center justify-between gap-2 w-full">
+                                        <h3 class="font-bold text-white group-hover:text-emerald-200 text-xs sm:text-sm flex items-center gap-2 transition">
+                                            <span class="vr-icon-sm bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">${ICONS.shield}</span>
+                                            <span>Сценарії з охорони праці</span>
+                                        </h3>
+                                        <span class="font-mono-hud text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 shrink-0">GIF</span>
+                                    </div>
                                     <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                         Безпечне, контрольоване й екологічне відпрацювання дій в аварійних ситуаціях до виходу в реальне поле.
                                     </p>
-                                </div>
+                                </button>
 
                                 <div class="vr-card rounded-2xl bg-gradient-to-b from-sky-500/15 to-slate-900/85 border border-sky-400/45 p-3 flex flex-col justify-between gap-2">
                                     <div class="space-y-1.5">
@@ -1989,13 +2129,16 @@
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
                         <!-- Рекомендовані вимоги координаторів TUADIG -->
                         <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div class="vr-card sm:col-span-2 rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/75 border border-sky-400/40 p-3.5 space-y-1.5">
+                            <div role="button" tabindex="0" onclick="openXrInfoModal('s6_tractor', event)" onkeydown="if(event.key==='Enter'||event.code==='Space'||event.key===' '){event.preventDefault();event.stopPropagation();openXrInfoModal('s6_tractor', event);}" title="Натисніть, щоб відкрити GIF-демонстрацію" class="vr-card group cursor-pointer sm:col-span-2 rounded-2xl bg-gradient-to-b from-sky-500/12 to-slate-900/75 hover:from-sky-500/20 border border-sky-400/40 hover:border-sky-300/80 p-3.5 space-y-1.5 transition focus:outline-none focus:ring-2 focus:ring-sky-400/70">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-bold text-sky-300 text-xs sm:text-sm flex items-center gap-2">
+                                    <h3 class="font-bold text-sky-300 group-hover:text-sky-200 text-xs sm:text-sm flex items-center gap-2 transition">
                                         <span class="vr-icon-sm bg-sky-500/18 border border-sky-400/35 text-sky-300">${ICONS.tractor}</span>
                                         <span>Симулятор трактора (рекомендовані вимоги)</span>
                                     </h3>
-                                    <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 shrink-0">ПТО</span>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <span class="font-mono-hud text-[9px] px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-200 border border-sky-400/30">GIF</span>
+                                        <span class="font-mono-hud text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30">ПТО</span>
+                                    </div>
                                 </div>
                                 <p class="text-[11px] sm:text-xs text-slate-200 leading-snug">
                                     <strong>Керування:</strong> кермо зі зворотним зв’язком (Force Feedback), педалі (акселератор, гальмо, опц. зчеплення), КПП, джойстик гідравліки / фронтального навантажувача, задній огляд (або VR-окуляри).
@@ -2005,21 +2148,27 @@
                                 </p>
                             </div>
 
-                            <div class="vr-card rounded-2xl bg-gradient-to-b from-emerald-500/12 to-slate-900/75 border border-emerald-400/35 p-3.5 space-y-1.5">
-                                <h3 class="font-bold text-emerald-300 text-xs sm:text-sm flex items-center gap-2">
-                                    <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.drone}</span>
-                                    <span>Симулятор агродрона</span>
-                                </h3>
+                            <div role="button" tabindex="0" onclick="openXrInfoModal('s6_agrodrone', event)" onkeydown="if(event.key==='Enter'||event.code==='Space'||event.key===' '){event.preventDefault();event.stopPropagation();openXrInfoModal('s6_agrodrone', event);}" title="Натисніть, щоб відкрити GIF-демонстрацію" class="vr-card group cursor-pointer rounded-2xl bg-gradient-to-b from-emerald-500/12 to-slate-900/75 hover:from-emerald-500/20 border border-emerald-400/35 hover:border-emerald-300/80 p-3.5 space-y-1.5 transition focus:outline-none focus:ring-2 focus:ring-emerald-400/70">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-bold text-emerald-300 group-hover:text-emerald-200 text-xs sm:text-sm flex items-center gap-2 transition">
+                                        <span class="vr-icon-sm bg-emerald-500/18 border border-emerald-400/35 text-emerald-300">${ICONS.drone}</span>
+                                        <span>Симулятор агродрона</span>
+                                    </h3>
+                                    <span class="font-mono-hud text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-200 border border-emerald-400/30 shrink-0">GIF</span>
+                                </div>
                                 <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                     <strong>Базово:</strong> моніторинг посівів та картографування полів. <strong>Опційно:</strong> обприскування, посів, аналіз стану культур та підтримка рішень.
                                 </p>
                             </div>
 
-                            <div class="vr-card rounded-2xl bg-gradient-to-b from-indigo-500/12 to-slate-900/75 border border-indigo-400/35 p-3.5 space-y-1.5">
-                                <h3 class="font-bold text-indigo-300 text-xs sm:text-sm flex items-center gap-2">
-                                    <span class="vr-icon-sm bg-indigo-500/18 border border-indigo-400/35 text-indigo-300">${ICONS.monitor}</span>
-                                    <span>Система контролю викладача</span>
-                                </h3>
+                            <div role="button" tabindex="0" onclick="openXrInfoModal('s6_instructor', event)" onkeydown="if(event.key==='Enter'||event.code==='Space'||event.key===' '){event.preventDefault();event.stopPropagation();openXrInfoModal('s6_instructor', event);}" title="Натисніть, щоб відкрити GIF-демонстрацію" class="vr-card group cursor-pointer rounded-2xl bg-gradient-to-b from-indigo-500/12 to-slate-900/75 hover:from-indigo-500/20 border border-indigo-400/35 hover:border-indigo-300/80 p-3.5 space-y-1.5 transition focus:outline-none focus:ring-2 focus:ring-indigo-400/70">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-bold text-indigo-300 group-hover:text-indigo-200 text-xs sm:text-sm flex items-center gap-2 transition">
+                                        <span class="vr-icon-sm bg-indigo-500/18 border border-indigo-400/35 text-indigo-300">${ICONS.monitor}</span>
+                                        <span>Система контролю викладача</span>
+                                    </h3>
+                                    <span class="font-mono-hud text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-200 border border-indigo-400/30 shrink-0">GIF</span>
+                                </div>
                                 <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
                                     Онлайн-управління вправами й учнями, автоматичний запис результатів, моніторинг успішності (з підтримкою англійської мови).
                                 </p>
@@ -2539,6 +2688,9 @@
 
         let isAutoPresenting = false;
         let autoPresentCompleted = false;
+        let pendingAutoAdvance = false;
+        let slide5GifsPreloaded = false;
+        let slide6GifsPreloaded = false;
         let autoAdvanceTimer = null;
         let autoStartAfterSlideTimer = null;
 
@@ -2616,6 +2768,7 @@
         function syncModalAvatarLayer() {
             const anyModalOpen = isDemoOpen || isXrInfoOpen || isHardwareInfoOpen;
             document.body.classList.toggle('vr-modal-open', anyModalOpen);
+            document.body.classList.toggle('vr-xr-modal-open', (isXrInfoOpen || isHardwareInfoOpen) && !isDemoOpen);
         }
 
         function updateAvatarProgress(currentTime, duration) {
@@ -3099,21 +3252,58 @@
             clearAutoTimers();
 
             if (currentSlideIndex < SLIDES.length - 1) {
+                // Якщо відкрито модальне вікно-підказку — утримуємо автоперехід, доки користувач її не закриє
+                if (isXrInfoOpen || isHardwareInfoOpen || isDemoOpen) {
+                    pendingAutoAdvance = true;
+                    return;
+                }
+                pendingAutoAdvance = false;
                 const expectedIndex = currentSlideIndex + 1;
                 // Коротке дихання перед переходом (~260 мс) + анімація 3D-сфери (540 мс) -> старт наступного відео (~0.85–0.9 с)
                 autoAdvanceTimer = setTimeout(() => {
-                    if (!isAutoPresenting || isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+                    if (!isAutoPresenting) return;
+                    if (isXrInfoOpen || isHardwareInfoOpen || isDemoOpen) {
+                        pendingAutoAdvance = true;
+                        return;
+                    }
                     if (currentSlideIndex !== expectedIndex - 1) return;
                     currentSlideIndex = expectedIndex;
                     renderSlide(currentSlideIndex, 1, { fromAutoPresent: true });
                 }, 260);
             } else {
+                pendingAutoAdvance = false;
                 stopAutoPresentation({ completed: true });
             }
         }
 
+        function resumePendingAutoAdvanceIfNeeded() {
+            if (!pendingAutoAdvance || !isAutoPresenting) return;
+            if (isXrInfoOpen || isHardwareInfoOpen || isDemoOpen) return;
+            if (currentSlideIndex >= SLIDES.length - 1) {
+                pendingAutoAdvance = false;
+                stopAutoPresentation({ completed: true });
+                return;
+            }
+            pendingAutoAdvance = false;
+            clearAutoTimers();
+            const expectedIndex = currentSlideIndex + 1;
+            // Плавний перехід на наступний слайд після закриття модалки (~0.68 с)
+            autoAdvanceTimer = setTimeout(() => {
+                if (!isAutoPresenting || isXrInfoOpen || isHardwareInfoOpen || isDemoOpen) {
+                    if (isAutoPresenting && (isXrInfoOpen || isHardwareInfoOpen || isDemoOpen)) {
+                        pendingAutoAdvance = true;
+                    }
+                    return;
+                }
+                if (currentSlideIndex !== expectedIndex - 1) return;
+                currentSlideIndex = expectedIndex;
+                renderSlide(currentSlideIndex, 1, { fromAutoPresent: true });
+            }, 680);
+        }
+
         function startAutoPresentation() {
             clearAutoTimers();
+            pendingAutoAdvance = false;
             stopSlideAudio();
             ensureAvatarAudioAnalyser();
 
@@ -3145,6 +3335,7 @@
 
         function stopAutoPresentation(options = {}) {
             clearAutoTimers();
+            pendingAutoAdvance = false;
             isAutoPresenting = false;
             avatarState.wantAutoPlay = false;
 
@@ -3157,6 +3348,19 @@
             }
             if (avatarState.isFallbackMode) {
                 pauseSlideAudio();
+            }
+
+            // Якщо користувач зупинив «Автовиступ» при відкритій модалці-підказці — акуратно закриваємо її
+            if (!options.completed) {
+                if (isXrInfoOpen) {
+                    isXrInfoOpen = false;
+                    document.getElementById('xr-info-modal').classList.remove('is-open');
+                }
+                if (isHardwareInfoOpen) {
+                    isHardwareInfoOpen = false;
+                    document.getElementById('hardware-info-modal').classList.remove('is-open');
+                }
+                syncModalAvatarLayer();
             }
 
             setAvatarSpeakingState(false);
@@ -3418,6 +3622,27 @@
 
             // Скасовуємо будь-які попередні таймери автовиступу, щоб уникнути race conditions
             clearAutoTimers();
+            pendingAutoAdvance = false;
+
+            // Якщо при перемиканні слайда залишилася відкритою модалка-підказка — коректно закриваємо її
+            if (isXrInfoOpen) {
+                isXrInfoOpen = false;
+                document.getElementById('xr-info-modal').classList.remove('is-open');
+                syncModalAvatarLayer();
+            }
+            if (isHardwareInfoOpen) {
+                isHardwareInfoOpen = false;
+                document.getElementById('hardware-info-modal').classList.remove('is-open');
+                syncModalAvatarLayer();
+            }
+
+            // М'яке фонове передзавантаження GIF лише перед/під час відповідних слайдів
+            if (index === 3 || index === 4) {
+                preloadSlide5GifsOnce();
+            }
+            if (index === 4 || index === 5) {
+                preloadSlide6GifsOnce();
+            }
 
             // Автоматично зупиняємо та скидаємо аудіо попереднього слайда
             stopSlideAudio();
@@ -3508,6 +3733,7 @@
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
             if (currentSlideIndex < SLIDES.length - 1) {
                 clearAutoTimers();
+                pendingAutoAdvance = false;
                 autoPresentCompleted = false;
                 currentSlideIndex++;
                 renderSlide(currentSlideIndex, 1);
@@ -3518,6 +3744,7 @@
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
             if (currentSlideIndex > 0) {
                 clearAutoTimers();
+                pendingAutoAdvance = false;
                 autoPresentCompleted = false;
                 currentSlideIndex--;
                 renderSlide(currentSlideIndex, -1);
@@ -3528,6 +3755,7 @@
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating || index === currentSlideIndex) return;
             if (index >= 0 && index < SLIDES.length) {
                 clearAutoTimers();
+                pendingAutoAdvance = false;
                 autoPresentCompleted = false;
                 const dir = index > currentSlideIndex ? 1 : -1;
                 currentSlideIndex = index;
@@ -3538,38 +3766,141 @@
         /* =========================================================================
          * 4. ПРОСТОРОВЕ VR-ВІКНО ДЛЯ ЖИВИХ ДЕМОНСТРАЦІЙ (IFRAME) ТА ДОВІДОК XR / HARDWARE
          * ========================================================================= */
-        function openXrInfoModal(techKey) {
-            const info = XR_TECH_INFO[techKey];
+        function resolveSlide5GifUrl(relPath) {
+            if (!relPath) return '';
+            if (relPath.startsWith('http://') || relPath.startsWith('https://')) return relPath;
+            return avatarState.preferRemoteRaw ? `${GITHUB_RAW_BASE}${relPath}` : relPath;
+        }
+
+        function preloadGifCollection(collection) {
+            Object.values(collection).forEach((item) => {
+                if (!item || !item.gif) return;
+                const preloadImg = new Image();
+                preloadImg.decoding = 'async';
+                preloadImg.dataset.relPath = item.gif;
+                preloadImg.onerror = function () {
+                    if (!this.dataset.triedRaw && this.dataset.relPath && !this.dataset.relPath.startsWith('http')) {
+                        this.dataset.triedRaw = '1';
+                        avatarState.preferRemoteRaw = true;
+                        this.src = `${GITHUB_RAW_BASE}${this.dataset.relPath}`;
+                    }
+                };
+                preloadImg.src = resolveSlide5GifUrl(item.gif);
+            });
+        }
+
+        function preloadSlide5GifsOnce() {
+            if (slide5GifsPreloaded) return;
+            slide5GifsPreloaded = true;
+            preloadGifCollection(XR_TECH_INFO);
+        }
+
+        function preloadSlide6GifsOnce() {
+            if (slide6GifsPreloaded) return;
+            slide6GifsPreloaded = true;
+            preloadGifCollection(SLIDE6_TECH_INFO);
+        }
+
+        function setXrModalMediaVisible(visible) {
+            const mediaWrap = document.getElementById('xr-modal-media-wrap');
+            const textCol = document.getElementById('xr-modal-text-col');
+            if (mediaWrap) mediaWrap.classList.toggle('hidden', !visible);
+            if (textCol) {
+                textCol.classList.toggle('md:col-span-6', visible);
+                textCol.classList.toggle('md:col-span-12', !visible);
+            }
+        }
+
+        function handleXrGifError(imgEl) {
+            if (!imgEl) return;
+            const relPath = imgEl.dataset.relPath || '';
+            // Якщо відносний шлях gif/... недоступний (наприклад, файл відкрито окремо), пробуємо GitHub Raw
+            if (!imgEl.dataset.triedRaw && relPath && !relPath.startsWith('http')) {
+                imgEl.dataset.triedRaw = '1';
+                avatarState.preferRemoteRaw = true;
+                imgEl.src = `${GITHUB_RAW_BASE}${relPath}`;
+                return;
+            }
+            // Фолбек: акуратно ховаємо блок зображення й залишаємо чистий текст підказки без битої іконки
+            imgEl.removeAttribute('src');
+            setXrModalMediaVisible(false);
+        }
+
+        function openXrInfoModal(techKey, event) {
+            if (event && typeof event.stopPropagation === 'function') {
+                event.stopPropagation();
+            }
+            const info = XR_TECH_INFO[techKey] || SLIDE6_TECH_INFO[techKey];
             if (!info) return;
 
+            // ВАЖЛИВО: відкриття модалки Слайда 5 або Слайда 6 НЕ зупиняє і НЕ глушить відео-аватар, аудіо чи «Автовиступ»
             isXrInfoOpen = true;
             syncModalAvatarLayer();
+
             document.getElementById('xr-modal-code').textContent = info.code;
             document.getElementById('xr-modal-en').textContent = info.en;
             document.getElementById('xr-modal-title').textContent = info.title;
-            document.getElementById('xr-real-pct').textContent = info.realLabel;
-            document.getElementById('xr-digital-pct').textContent = info.digitalLabel;
-            document.getElementById('xr-bar-real').style.width = `${info.realPct}%`;
-            document.getElementById('xr-bar-digital').style.width = `${info.digitalPct}%`;
 
-            const captionEl = document.getElementById('xr-bar-caption');
-            if (info.barCaption) {
-                captionEl.textContent = info.barCaption;
-                captionEl.classList.remove('hidden');
-            } else {
-                captionEl.textContent = '';
-                captionEl.classList.add('hidden');
+            const ratioBox = document.getElementById('xr-ratio-box');
+            const showRatio = info.showRatio !== false;
+            if (ratioBox) ratioBox.classList.toggle('hidden', !showRatio);
+
+            if (showRatio) {
+                document.getElementById('xr-real-pct').textContent = info.realLabel;
+                document.getElementById('xr-digital-pct').textContent = info.digitalLabel;
+                document.getElementById('xr-bar-real').style.width = `${info.realPct}%`;
+                document.getElementById('xr-bar-digital').style.width = `${info.digitalPct}%`;
+
+                const captionEl = document.getElementById('xr-bar-caption');
+                if (info.barCaption) {
+                    captionEl.textContent = info.barCaption;
+                    captionEl.classList.remove('hidden');
+                } else {
+                    captionEl.textContent = '';
+                    captionEl.classList.add('hidden');
+                }
             }
 
+            // Підключаємо GIF-анімацію технології (із захистом onerror)
+            const gifEl = document.getElementById('xr-modal-gif');
+            const gifTagEl = document.getElementById('xr-modal-gif-tag');
+            if (gifEl && info.gif) {
+                const resolvedUrl = resolveSlide5GifUrl(info.gif);
+                gifEl.dataset.relPath = info.gif;
+                gifEl.dataset.triedRaw = resolvedUrl.startsWith(GITHUB_RAW_BASE) ? '1' : '';
+                gifEl.alt = info.gifAlt || info.title;
+                gifEl.src = resolvedUrl;
+                if (gifTagEl) gifTagEl.textContent = `${info.code} // GIF`;
+                setXrModalMediaVisible(true);
+            } else {
+                setXrModalMediaVisible(false);
+            }
+
+            const descLabelEl = document.getElementById('xr-desc-label');
+            if (descLabelEl) descLabelEl.textContent = info.descLabel || 'Суть технології';
             document.getElementById('xr-modal-desc').textContent = info.desc;
-            document.getElementById('xr-modal-pto').textContent = info.pto;
+
+            const ptoBox = document.getElementById('xr-pto-box');
+            const ptoLabelEl = document.getElementById('xr-pto-label');
+            const ptoTextEl = document.getElementById('xr-modal-pto');
+            if (info.pto) {
+                if (ptoBox) ptoBox.classList.remove('hidden');
+                if (ptoLabelEl) ptoLabelEl.textContent = info.ptoLabel || 'Застосування в аграрній ПТО';
+                if (ptoTextEl) ptoTextEl.textContent = info.pto;
+            } else {
+                if (ptoBox) ptoBox.classList.add('hidden');
+                if (ptoTextEl) ptoTextEl.textContent = '';
+            }
+
             document.getElementById('xr-info-modal').classList.add('is-open');
         }
 
         function closeXrInfoModal() {
+            if (!isXrInfoOpen) return;
             isXrInfoOpen = false;
             document.getElementById('xr-info-modal').classList.remove('is-open');
             syncModalAvatarLayer();
+            resumePendingAutoAdvanceIfNeeded();
         }
 
         function openHardwareInfoModal() {
@@ -3579,9 +3910,11 @@
         }
 
         function closeHardwareInfoModal() {
+            if (!isHardwareInfoOpen) return;
             isHardwareInfoOpen = false;
             document.getElementById('hardware-info-modal').classList.remove('is-open');
             syncModalAvatarLayer();
+            resumePendingAutoAdvanceIfNeeded();
         }
 
         function openDemoModal(key, title) {
@@ -4117,18 +4450,30 @@
                 if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
                 if (e.key === 'Escape' && isHardwareInfoOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
                     closeHardwareInfoModal();
                     return;
                 }
                 if (e.key === 'Escape' && isXrInfoOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
                     closeXrInfoModal();
                     return;
                 }
                 if (e.key === 'Escape' && isDemoOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
                     closeDemoModal();
                     return;
                 }
-                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+                if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.code === 'Space') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                    return;
+                }
 
                 if (e.key === 'ArrowRight' || e.code === 'Space') {
                     e.preventDefault();
