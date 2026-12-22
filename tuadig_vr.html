@@ -181,7 +181,7 @@
             filter: drop-shadow(0 0 6px rgba(var(--vr-accent-rgb), 0.9));
         }
 
-        @media (max-height: 760px) {
+        @media (max-height: 760px), (max-width: 767px) {
             #vr-azimuth-hud {
                 display: none;
             }
@@ -243,16 +243,25 @@
                 inset 0 1px 0 rgba(255, 255, 255, 0.14);
         }
 
-        /* Елегантна світла рамка для офіційної символіки Erasmus+ / TUADIG */
+        /* Чисто біла монолітна плашка для офіційної символіки Erasmus+ ЄС / TUADIG (без меж навколо білих PNG) */
         .vr-brand-mount {
-            background: rgba(255, 255, 255, 0.94);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(186, 230, 253, 0.55);
+            background: #ffffff;
+            border: 1px solid rgba(186, 230, 253, 0.72);
             box-shadow:
-                0 10px 26px -8px rgba(0, 0, 0, 0.72),
-                0 0 18px rgba(var(--vr-accent-rgb), 0.16),
+                0 10px 26px -8px rgba(0, 0, 0, 0.74),
+                0 0 18px rgba(var(--vr-accent-rgb), 0.18),
                 inset 0 1px 0 rgba(255, 255, 255, 1);
+        }
+
+        /* Фірмовий напис програми Erasmus+ у тон прапора ЄС (#003399) */
+        .vr-erasmus-wordmark {
+            font-family: 'Inter', sans-serif;
+            font-weight: 800;
+            letter-spacing: 0.015em;
+            line-height: 1;
+            color: #003399;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         /* 3D-перспектива для просторового нахилу слайда та сферичної VR-каруселі */
@@ -1045,9 +1054,12 @@
                 width: 25px;
                 height: 25px;
             }
+            #spatial-stage {
+                padding-top: 7.65rem;
+            }
             body:not(.avatar-collapsed) #spatial-stage {
                 justify-content: flex-start;
-                padding-top: 5.5rem;
+                padding-top: 7.65rem;
                 padding-bottom: calc(186px + env(safe-area-inset-bottom, 0px));
                 padding-left: 2.85rem;
                 padding-right: 2.85rem;
@@ -1103,15 +1115,17 @@
             </span>
         </div>
 
-        <!-- Центральний блок: офіційна символіка Erasmus+ ЄС / TUADIG та номер проєкту -->
-        <div class="hidden lg:flex items-center gap-2.5 vr-brand-mount rounded-xl px-3 py-1 pointer-events-auto">
-            <img id="brand-eu-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/eu-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="Co-funded by the European Union" onerror="this.style.display='none'">
-            <span class="h-5 w-px bg-slate-300 shrink-0"></span>
-            <span class="font-mono-hud text-[10px] sm:text-[11px] font-bold text-slate-800 whitespace-nowrap">
+        <!-- Центральний блок: офіційна символіка ЄС | Erasmus+ | № проєкту | TUADIG -->
+        <div id="brand-header-badge" class="flex order-3 lg:order-none w-fit mx-auto lg:mx-0 max-w-full 2xl:absolute 2xl:left-1/2 2xl:-translate-x-1/2 items-center gap-1.5 sm:gap-2 2xl:gap-2.5 vr-brand-mount rounded-xl px-2 sm:px-2.5 2xl:px-3.5 py-0.5 sm:py-1 pointer-events-auto">
+            <img id="brand-eu-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/eu-logo.png" class="h-[18px] sm:h-6 2xl:h-7 w-auto object-contain shrink-0" alt="Co-funded by the European Union" onerror="this.style.display='none'">
+            <span class="h-3.5 sm:h-[18px] 2xl:h-5 w-px bg-slate-300 shrink-0" aria-hidden="true"></span>
+            <span class="vr-erasmus-wordmark text-[10.5px] sm:text-[12.5px] 2xl:text-[14px]" title="Програма Європейського Союзу Erasmus+">Erasmus+</span>
+            <span class="h-3.5 sm:h-[18px] 2xl:h-5 w-px bg-slate-300 shrink-0" aria-hidden="true"></span>
+            <span class="font-mono-hud text-[9px] sm:text-[10.5px] 2xl:text-[11px] font-bold text-slate-600 whitespace-nowrap shrink-0">
                 № 101241997
             </span>
-            <span class="h-5 w-px bg-slate-300 shrink-0"></span>
-            <img id="brand-tuadig-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="TUADIG" onerror="this.style.display='none'">
+            <span class="h-3.5 sm:h-[18px] 2xl:h-5 w-px bg-slate-300 shrink-0" aria-hidden="true"></span>
+            <img id="brand-tuadig-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png" class="h-[18px] sm:h-6 2xl:h-7 w-auto object-contain shrink-0" alt="TUADIG" onerror="this.style.display='none'">
         </div>
 
         <!-- Правий блок: автовиступ, таймер виступу, автозвук, перемикач рамки VR та повний екран -->
