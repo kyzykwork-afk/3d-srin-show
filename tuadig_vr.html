@@ -628,6 +628,414 @@
                 cursor: text !important;
             }
         }
+
+        /* =========================================================================
+         * ВІДЖЕТ ВІДЕО-АВАТАРА СПІКЕРА ТА РЕЖИМ «АВТОВИСТУП»
+         * ========================================================================= */
+        :root {
+            --avatar-size: 174px;
+        }
+
+        /* Кнопка «Автовиступ» у верхній панелі HUD */
+        .vr-autopresent-btn {
+            border-color: rgba(var(--vr-accent-rgb), 0.58);
+            color: #e0f2fe;
+            background: linear-gradient(135deg, rgba(var(--vr-accent-rgb), 0.22), rgba(var(--vr-secondary-rgb), 0.16));
+            box-shadow:
+                0 0 18px rgba(var(--vr-accent-rgb), 0.24),
+                0 8px 22px -8px rgba(0, 0, 0, 0.75),
+                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .vr-autopresent-btn:hover {
+            border-color: rgba(var(--vr-accent-rgb), 0.95);
+            color: #ffffff;
+            box-shadow:
+                0 0 26px rgba(var(--vr-accent-rgb), 0.48),
+                0 10px 24px -8px rgba(0, 0, 0, 0.8),
+                inset 0 1px 0 rgba(255, 255, 255, 0.34);
+            transform: translateY(-1px);
+        }
+        .vr-autopresent-btn.is-active {
+            border-color: rgba(244, 63, 94, 0.78);
+            color: #ffe4e6;
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.28), rgba(var(--vr-accent-rgb), 0.16));
+            box-shadow:
+                0 0 24px rgba(244, 63, 94, 0.38),
+                0 8px 22px -8px rgba(0, 0, 0, 0.8),
+                inset 0 1px 0 rgba(255, 255, 255, 0.24);
+            animation: autoPresentPulse 2s ease-in-out infinite;
+        }
+        @keyframes autoPresentPulse {
+            0%, 100% { box-shadow: 0 0 16px rgba(244, 63, 94, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+            50% { box-shadow: 0 0 28px rgba(244, 63, 94, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.32); }
+        }
+
+        /* Головний контейнер віджета спікера (прив'язаний ближче до зовнішнього лівого нижнього кута) */
+        #vr-avatar-widget {
+            position: fixed;
+            left: 14px;
+            bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+            z-index: 25;
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), left 0.3s ease, bottom 0.3s ease;
+        }
+
+        /* Опускаємо віджет під модальні вікна (XR / Hardware / Live Demo) */
+        body.vr-modal-open #vr-avatar-widget {
+            z-index: 15;
+            opacity: 0.22;
+            pointer-events: none;
+        }
+        body.vr-modal-open #vr-avatar-widget * {
+            pointer-events: none !important;
+        }
+
+        /* Оболонка кружечка + звукова хвиля позаду */
+        .avatar-orb-stage {
+            position: relative;
+            width: var(--avatar-size);
+            height: var(--avatar-size);
+            flex-shrink: 0;
+            pointer-events: auto;
+        }
+
+        /* Прозоре Web Audio API полотно радіальної звукової хвилі позаду кружечка */
+        #avatar-wave-canvas {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: calc(var(--avatar-size) + 92px);
+            height: calc(var(--avatar-size) + 92px);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 1;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        #vr-avatar-widget.is-speaking:not(.use-css-wave) #avatar-wave-canvas {
+            opacity: 1;
+        }
+
+        /* CSS-фолбек звукової хвилі (3 концентричні неонові кільця, що розходяться й згасають) */
+        .avatar-css-waves {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1;
+            opacity: 0;
+            transition: opacity 0.35s ease;
+        }
+        #vr-avatar-widget.is-speaking.use-css-wave .avatar-css-waves {
+            opacity: 1;
+        }
+        .avatar-css-ring {
+            position: absolute;
+            inset: -2px;
+            border-radius: 50%;
+            border: 2px solid rgba(var(--vr-accent-rgb), 0.84);
+            box-shadow: 0 0 18px rgba(var(--vr-accent-rgb), 0.54), inset 0 0 10px rgba(var(--vr-secondary-rgb), 0.30);
+            opacity: 0;
+            transform: scale(1);
+            pointer-events: none;
+        }
+        #vr-avatar-widget.is-speaking.use-css-wave .avatar-css-ring {
+            animation: avatarWaveRipple 2.05s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+        }
+        #vr-avatar-widget.is-speaking.use-css-wave .avatar-css-ring:nth-child(2) {
+            animation-delay: 0.68s;
+            border-color: rgba(var(--vr-secondary-rgb), 0.82);
+            box-shadow: 0 0 18px rgba(var(--vr-secondary-rgb), 0.50);
+        }
+        #vr-avatar-widget.is-speaking.use-css-wave .avatar-css-ring:nth-child(3) {
+            animation-delay: 1.36s;
+        }
+        @keyframes avatarWaveRipple {
+            0% { transform: scale(1); opacity: 0.88; }
+            68% { opacity: 0.30; }
+            100% { transform: scale(1.46); opacity: 0; }
+        }
+
+        /* Ідеальне неонове коло відео-аватара */
+        .avatar-circle-shell {
+            position: relative;
+            z-index: 3;
+            width: 100%;
+            height: 100%;
+            aspect-ratio: 1 / 1;
+            border-radius: 50%;
+            overflow: hidden;
+            background: radial-gradient(circle at 32% 28%, rgba(16, 30, 62, 0.96), rgba(4, 10, 24, 0.98));
+            border: 1.5px solid rgba(var(--vr-accent-rgb), 0.68);
+            box-shadow:
+                0 0 22px rgba(var(--vr-accent-rgb), 0.36),
+                0 0 46px rgba(var(--vr-accent-rgb), 0.14),
+                0 16px 36px -10px rgba(0, 0, 0, 0.88),
+                inset 0 0 18px rgba(var(--vr-accent-rgb), 0.22);
+            transition: border-color 0.45s ease, box-shadow 0.45s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            cursor: pointer;
+        }
+        .avatar-circle-shell:hover {
+            transform: scale(1.03);
+            border-color: rgba(var(--vr-accent-rgb), 0.95);
+            box-shadow:
+                0 0 28px rgba(var(--vr-accent-rgb), 0.54),
+                0 0 56px rgba(var(--vr-secondary-rgb), 0.22),
+                0 18px 40px -10px rgba(0, 0, 0, 0.9),
+                inset 0 0 22px rgba(var(--vr-accent-rgb), 0.3);
+        }
+        #vr-avatar-widget.is-speaking .avatar-circle-shell {
+            border-color: rgba(var(--vr-accent-rgb), 0.92);
+            animation: avatarHoloBreath 3.2s ease-in-out infinite;
+        }
+        @keyframes avatarHoloBreath {
+            0%, 100% {
+                box-shadow:
+                    0 0 22px rgba(var(--vr-accent-rgb), 0.48),
+                    0 0 48px rgba(var(--vr-secondary-rgb), 0.18),
+                    0 16px 36px -10px rgba(0, 0, 0, 0.88),
+                    inset 0 0 18px rgba(var(--vr-accent-rgb), 0.25);
+            }
+            50% {
+                box-shadow:
+                    0 0 32px rgba(var(--vr-accent-rgb), 0.72),
+                    0 0 64px rgba(var(--vr-secondary-rgb), 0.32),
+                    0 16px 38px -10px rgba(0, 0, 0, 0.9),
+                    inset 0 0 24px rgba(var(--vr-secondary-rgb), 0.34);
+            }
+        }
+
+        /* Делікатний голографічний блік скла поверх кола */
+        .avatar-holo-glint {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background:
+                linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 32%, transparent 56%),
+                radial-gradient(circle at 75% 82%, rgba(var(--vr-secondary-rgb), 0.16), transparent 55%);
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        #avatar-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+            display: block;
+            border-radius: 50%;
+            background: #040a18;
+        }
+
+        /* Фолбек-іконка спікера, якщо v{n}.mp4 недоступний і грає MP3 */
+        #avatar-fallback-view {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            background: radial-gradient(circle at 50% 42%, rgba(var(--vr-accent-rgb), 0.22), rgba(4, 10, 24, 0.96));
+            color: #e0f2fe;
+            pointer-events: none;
+            z-index: 3;
+        }
+        #vr-avatar-widget.is-fallback #avatar-video {
+            opacity: 0;
+        }
+        #vr-avatar-widget.is-fallback #avatar-fallback-view {
+            display: flex;
+        }
+
+        /* Кругове кільце прогресу відтворення по ободку аватара */
+        .avatar-progress-svg {
+            position: absolute;
+            inset: -5px;
+            width: calc(100% + 10px);
+            height: calc(100% + 10px);
+            transform: rotate(-90deg);
+            pointer-events: none;
+            z-index: 5;
+            overflow: visible;
+        }
+        .avatar-progress-track {
+            fill: none;
+            stroke: rgba(148, 197, 255, 0.16);
+            stroke-width: 2.4;
+        }
+        .avatar-progress-bar {
+            fill: none;
+            stroke: url(#avatarProgressGrad);
+            stroke-width: 3;
+            stroke-linecap: round;
+            filter: drop-shadow(0 0 6px rgba(var(--vr-accent-rgb), 0.85));
+            transition: stroke-dashoffset 0.16s linear;
+        }
+
+        /* Ненав'язливі міні-кнопки керування біля кружечка */
+        #avatar-controls {
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 6px;
+            border-radius: 9999px;
+            margin-bottom: 4px;
+            opacity: 0.84;
+            transition: opacity 0.22s ease, transform 0.25s ease, border-color 0.25s ease;
+        }
+        #vr-avatar-widget:hover #avatar-controls,
+        #vr-avatar-widget.is-speaking #avatar-controls {
+            opacity: 1;
+            border-color: rgba(var(--vr-accent-rgb), 0.45);
+        }
+        .avatar-ctrl-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #bae6fd;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(var(--vr-accent-rgb), 0.24);
+            transition: all 0.2s ease;
+        }
+        .avatar-ctrl-btn:hover {
+            color: #ffffff;
+            background: rgba(var(--vr-accent-rgb), 0.28);
+            border-color: rgba(var(--vr-accent-rgb), 0.85);
+            box-shadow: 0 0 12px rgba(var(--vr-accent-rgb), 0.45);
+            transform: scale(1.06);
+        }
+        .avatar-ctrl-btn.is-active {
+            color: #34d399;
+            border-color: rgba(52, 211, 153, 0.6);
+            background: rgba(16, 185, 129, 0.18);
+        }
+        .avatar-ctrl-btn.is-muted {
+            color: #fda4af;
+            border-color: rgba(244, 63, 94, 0.55);
+            background: rgba(244, 63, 94, 0.16);
+        }
+
+        /* Згорнутий стан кружечка → компактна неонова іконка-пігулка */
+        #avatar-restore-pill {
+            display: none;
+            pointer-events: auto;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 12px;
+            border-radius: 9999px;
+            border-color: rgba(var(--vr-accent-rgb), 0.55);
+            box-shadow:
+                0 0 20px rgba(var(--vr-accent-rgb), 0.28),
+                0 10px 26px -8px rgba(0, 0, 0, 0.82),
+                inset 0 1px 0 rgba(255, 255, 255, 0.18);
+            transition: all 0.25s ease;
+        }
+        #avatar-restore-pill:hover {
+            border-color: rgba(var(--vr-accent-rgb), 0.95);
+            box-shadow: 0 0 28px rgba(var(--vr-accent-rgb), 0.52);
+            transform: translateY(-1px);
+        }
+        body.avatar-collapsed #vr-avatar-widget .avatar-orb-stage,
+        body.avatar-collapsed #vr-avatar-widget #avatar-controls {
+            display: none;
+        }
+        body.avatar-collapsed #avatar-restore-pill {
+            display: inline-flex;
+        }
+
+        /* Безпечна адаптивна геометрія, щоб кружечок НІДЕ не перекривав слайди та керування */
+        #spatial-stage {
+            transition: padding 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Ноутбуки та Chromebook (1366×768, 1280×800, 1440×900) */
+        @media (max-width: 1535px) {
+            :root {
+                --avatar-size: 134px;
+            }
+            #vr-avatar-widget {
+                left: 10px;
+                bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+                gap: 6px;
+            }
+            #avatar-controls {
+                padding: 3px 5px;
+                margin-bottom: 2px;
+            }
+            .avatar-ctrl-btn {
+                width: 26px;
+                height: 26px;
+            }
+        }
+
+        @media (min-width: 768px) and (max-width: 1535px) {
+            body:not(.avatar-collapsed) #spatial-stage {
+                padding-left: 158px;
+                padding-right: 54px;
+            }
+        }
+
+        @media (min-width: 768px) and (max-width: 1535px) and (max-height: 820px) {
+            body:not(.avatar-collapsed) #spatial-stage {
+                padding-top: 4.1rem;
+                padding-bottom: 6.9rem;
+            }
+            body:not(.avatar-collapsed) #slide-card {
+                max-height: calc(100dvh - 12.6rem);
+            }
+        }
+
+        /* Смартфони (390×844 тощо): кружечок між нижньою панеллю і слайдом, без жодного перекриття */
+        @media (max-width: 767px) {
+            :root {
+                --avatar-size: 94px;
+            }
+            #vr-avatar-widget {
+                left: 8px;
+                bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+                gap: 6px;
+            }
+            body.avatar-collapsed #vr-avatar-widget {
+                bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+            }
+            #avatar-controls {
+                padding: 3px 5px;
+                margin-bottom: 2px;
+            }
+            .avatar-ctrl-btn {
+                width: 25px;
+                height: 25px;
+            }
+            body:not(.avatar-collapsed) #spatial-stage {
+                justify-content: flex-start;
+                padding-top: 5.5rem;
+                padding-bottom: calc(186px + env(safe-area-inset-bottom, 0px));
+                padding-left: 2.85rem;
+                padding-right: 2.85rem;
+            }
+            body:not(.avatar-collapsed) #vr-sphere-track {
+                flex: 1 1 0%;
+                min-height: 0;
+                width: 100%;
+                align-items: flex-start;
+            }
+            body:not(.avatar-collapsed) #slide-card {
+                max-height: 100% !important;
+            }
+            body:not(.avatar-collapsed) #btn-prev,
+            body:not(.avatar-collapsed) #btn-next {
+                top: 40%;
+            }
+        }
     </style>
 </head>
 <body class="relative w-full h-full">
@@ -676,8 +1084,16 @@
             <img id="brand-tuadig-logo" src="https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/tuadig-logo.png" class="h-6 sm:h-7 w-auto object-contain" alt="TUADIG" onerror="this.style.display='none'">
         </div>
 
-        <!-- Правий блок: таймер виступу, автозвук, перемикач рамки VR та повний екран -->
+        <!-- Правий блок: автовиступ, таймер виступу, автозвук, перемикач рамки VR та повний екран -->
         <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <!-- Режим «Автовиступ» (відео-аватар + автоматичне перемикання слайдів) -->
+            <button onclick="toggleAutoPresentation()" id="btn-auto-present" title="Запустити або зупинити автоматичний відео-виступ спікера" class="vr-hud-pill vr-autopresent-btn px-2.5 sm:px-3 py-1.5 rounded-2xl text-[11px] font-mono-hud font-bold flex items-center gap-1.5 shrink-0">
+                <span id="auto-present-icon" class="inline-flex items-center">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                </span>
+                <span id="auto-present-label">Автовиступ</span>
+            </button>
+
             <!-- Таймер на 15 хвилин -->
             <div class="vr-hud-pill px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5">
                 <button onclick="toggleTimer()" id="timer-btn" title="Старт / пауза таймера виступу" class="font-mono-hud text-xs font-bold text-amber-300 hover:text-white transition flex items-center gap-1.5">
@@ -829,6 +1245,75 @@
     <div class="hidden xl:block fixed bottom-3 right-8 z-20 max-w-[215px] text-right text-[9px] text-slate-400/80 font-medium leading-tight pointer-events-none">
         Доповідь та матеріали підготував Кизик Дмитро Олександрович, КЗО «АЦППРК» ДОР, для проєкту Erasmus+ TUADIG (№ 101241997), 2026 р.
     </div>
+
+    <!-- 5.5 ВІДЖЕТ ВІДЕО-АВАТАРА СПІКЕРА (ЛІВИЙ НИЖНІЙ КУТ) -->
+    <aside id="vr-avatar-widget" aria-label="Відео-аватар спікера">
+        <!-- Кружечок спікера + радіальна звукова хвиля -->
+        <div class="avatar-orb-stage">
+            <!-- Web Audio API полотно радіальної хвилі -->
+            <canvas id="avatar-wave-canvas" aria-hidden="true"></canvas>
+
+            <!-- CSS-фолбек звукової хвилі (концентричні неонові кільця) -->
+            <div class="avatar-css-waves" aria-hidden="true">
+                <span class="avatar-css-ring"></span>
+                <span class="avatar-css-ring"></span>
+                <span class="avatar-css-ring"></span>
+            </div>
+
+            <!-- Ідеальне неонове коло з відео -->
+            <div class="avatar-circle-shell" onclick="toggleAvatarPlay()" title="Відтворити / призупинити виступ спікера">
+                <video id="avatar-video" playsinline preload="metadata"></video>
+
+                <!-- Фолбек на випадок недоступності v{n}.mp4 (грає відповідний MP3) -->
+                <div id="avatar-fallback-view">
+                    <svg class="w-8 h-8 sm:w-10 sm:h-10 text-sky-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                    </svg>
+                    <span class="font-mono-hud text-[9px] tracking-widest text-sky-300/90 uppercase font-bold">Аудіо</span>
+                </div>
+
+                <!-- Декоративний голографічний відблиск -->
+                <div class="avatar-holo-glint" aria-hidden="true"></div>
+            </div>
+
+            <!-- Кругове кільце прогресу відтворення по ободку кружечка -->
+            <svg class="avatar-progress-svg" viewBox="0 0 100 100" aria-hidden="true">
+                <defs>
+                    <linearGradient id="avatarProgressGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop id="avatar-grad-stop-1" offset="0%" stop-color="#38bdf8"/>
+                        <stop id="avatar-grad-stop-2" offset="100%" stop-color="#10b981"/>
+                    </linearGradient>
+                </defs>
+                <circle class="avatar-progress-track" cx="50" cy="50" r="48"></circle>
+                <circle id="avatar-progress-ring" class="avatar-progress-bar" cx="50" cy="50" r="48" stroke-dasharray="301.59" stroke-dashoffset="301.59"></circle>
+            </svg>
+        </div>
+
+        <!-- Компактне міні-керування біля кружечка -->
+        <div id="avatar-controls" class="vr-hud-pill">
+            <button onclick="toggleAvatarPlay()" id="btn-avatar-play" title="Відтворити / Пауза (відео спікера)" class="avatar-ctrl-btn">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+            </button>
+            <button onclick="toggleAvatarMute()" id="btn-avatar-mute" title="Вимкнути / увімкнути звук аватара" class="avatar-ctrl-btn">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button onclick="toggleAvatarCollapsed()" id="btn-avatar-collapse" title="Згорнути відео-аватар у компактну пігулку" class="avatar-ctrl-btn">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+        </div>
+
+        <!-- Компактна неонова іконка-пігулка у згорнутому стані -->
+        <button onclick="toggleAvatarCollapsed()" id="avatar-restore-pill" title="Розгорнути відео-аватар спікера" class="vr-hud-pill font-mono-hud text-[11px] font-bold text-sky-200 hover:text-white">
+            <span id="avatar-pill-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0 shadow-[0_0_8px_rgba(56,189,248,0.9)]"></span>
+            <svg class="w-3.5 h-3.5 text-sky-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>Спікер</span>
+        </button>
+    </aside>
+
+    <!-- Прихований буфер для тихого передзавантаження відео наступного слайда (без автозапуску) -->
+    <video id="avatar-preloader" preload="auto" muted playsinline style="display:none" aria-hidden="true"></video>
 
     <!-- 6. ПРОСТОРОВЕ VR-ВІКНО ДЛЯ ЖИВИХ ДЕМОНСТРАЦІЙ (IFRAME) -->
     <div id="vr-demo-modal" class="vr-modal-backdrop fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md p-2 sm:p-5 flex flex-col">
@@ -1045,6 +1530,24 @@
         };
 
         /* =========================================================================
+         * 1.06 НАЛАШТУВАННЯ ВІДЕО-АВАТАРА СПІКЕРА (ВІДНОСНИЙ ШЛЯХ + FALLBACK GITHUB RAW)
+         * ========================================================================= */
+        const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/kyzykwork-afk/3d-srin-show/main/';
+        const SLIDE_VIDEO_URLS = {
+            slide01: 'video/v1.mp4',
+            slide02: 'video/v2.mp4',
+            slide03: 'video/v3.mp4',
+            slide04: 'video/v4.mp4',
+            slide05: 'video/v5.mp4',
+            slide06: 'video/v6.mp4',
+            slide07: 'video/v7.mp4',
+            slide08: 'video/v8.mp4',
+            slide09: 'video/v9.mp4',
+            slide10: 'video/v10.mp4',
+            slide11: 'video/v11.mp4'
+        };
+
+        /* =========================================================================
          * 1.08 КОЛЬОРОВІ НАСТРОЇ 3D-СЦЕНИ ТА HUD ДЛЯ КОЖНОГО ТИПУ СЛАЙДА
          * ========================================================================= */
         const SCENE_THEMES = {
@@ -1064,6 +1567,7 @@
         const ICONS = {
             play:      '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>',
             pause:     '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+            stop:      '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></svg>',
             volOn:     '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
             volOff:    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>',
             cog:       '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
@@ -1944,6 +2448,10 @@
             }
 
             if (slideAudio.paused || slideAudio.ended) {
+                // Гарантуємо відсутність подвійного звуку: зупиняємо відео-аватар при ручному запуску MP3
+                if (typeof pauseAvatarForManualAudio === 'function') {
+                    pauseAvatarForManualAudio();
+                }
                 slideAudio.play().catch(() => {
                     showToast('Не вдалося відтворити аудіофайл. Перевірте посилання в SLIDE_AUDIO_URLS');
                     updateAudioPlayerUI();
@@ -1978,15 +2486,44 @@
             showToast(autoPlayAudio ? 'Автовідтворення аудіо при зміні слайда УВІМКНЕНО' : 'Автовідтворення аудіо ВИМКНЕНО');
         }
 
-        slideAudio.addEventListener('timeupdate', updateAudioPlayerUI);
+        slideAudio.addEventListener('timeupdate', () => {
+            updateAudioPlayerUI();
+            if (avatarState.isFallbackMode && loadedAudioSlideIndex === currentSlideIndex) {
+                updateAvatarProgress(slideAudio.currentTime, slideAudio.duration);
+            }
+        });
         slideAudio.addEventListener('loadedmetadata', updateAudioPlayerUI);
         slideAudio.addEventListener('durationchange', updateAudioPlayerUI);
         slideAudio.addEventListener('canplay', updateAudioPlayerUI);
-        slideAudio.addEventListener('play', updateAudioPlayerUI);
-        slideAudio.addEventListener('pause', updateAudioPlayerUI);
+        slideAudio.addEventListener('play', () => {
+            // Захист від подвійного відтворення: якщо не фолбек, ставимо відео-аватар на паузу
+            if (!avatarState.isFallbackMode && avatarState.video && !avatarState.video.paused) {
+                avatarState.video.pause();
+            }
+            if (avatarState.isFallbackMode) {
+                setAvatarSpeakingState(true, true);
+            }
+            updateAudioPlayerUI();
+            updateAvatarControlsUI();
+        });
+        slideAudio.addEventListener('pause', () => {
+            if (avatarState.isFallbackMode) {
+                setAvatarSpeakingState(false, true);
+            }
+            updateAudioPlayerUI();
+            updateAvatarControlsUI();
+        });
         slideAudio.addEventListener('ended', () => {
             slideAudio.currentTime = 0;
             updateAudioPlayerUI();
+            if (avatarState.isFallbackMode) {
+                updateAvatarProgress(0, 1);
+                setAvatarSpeakingState(false, true);
+                updateAvatarControlsUI();
+                if (isAutoPresenting) {
+                    handleAutoPresentTrackEnded();
+                }
+            }
         });
         slideAudio.addEventListener('error', () => {
             if (loadedAudioSlideIndex === currentSlideIndex && getSlideAudioUrl(currentSlideIndex)) {
@@ -1994,6 +2531,722 @@
             }
             updateAudioPlayerUI();
         });
+
+        /* =========================================================================
+         * 3.15 ВІДЕО-АВАТАР СПІКЕРА (video/v1.mp4–v11.mp4), ЗВУКОВА ХВИЛЯ ТА «АВТОВИСТУП»
+         * ========================================================================= */
+        const AVATAR_RING_CIRCUMFERENCE = 2 * Math.PI * 48; // r=48 -> 301.59
+
+        let isAutoPresenting = false;
+        let autoPresentCompleted = false;
+        let autoAdvanceTimer = null;
+        let autoStartAfterSlideTimer = null;
+
+        const avatarState = {
+            video: null,
+            preloader: null,
+            widget: null,
+            waveCanvas: null,
+            waveCtx: null,
+            loadSeq: 0,
+            slideIndex: -1,
+            candidates: [],
+            candidateIdx: 0,
+            preferRemoteRaw: false,
+            isFallbackMode: false,
+            isCollapsed: false,
+            isMuted: false,
+            wantAutoPlay: false,
+            // Web Audio API
+            audioCtx: null,
+            mediaSource: null,
+            analyser: null,
+            freqData: null,
+            webAudioReady: false,
+            webAudioFailed: false,
+            silentFrames: 0,
+            waveRafId: null
+        };
+
+        function getSlideVideoRelativePath(index) {
+            const key = `slide${String(index + 1).padStart(2, '0')}`;
+            return (SLIDE_VIDEO_URLS[key] || '').trim();
+        }
+
+        function buildVideoCandidates(index) {
+            const rel = getSlideVideoRelativePath(index);
+            if (!rel) return [];
+            const rawUrl = rel.startsWith('http') ? rel : `${GITHUB_RAW_BASE}${rel}`;
+            const isFileProto = window.location.protocol === 'file:';
+
+            if (isFileProto) {
+                // На file:// не ставимо crossOrigin на локальний файл, щоб браузер не заблокував його
+                return [
+                    { url: rel, cors: false, isRemote: false },
+                    { url: rawUrl, cors: true, isRemote: true },
+                    { url: rawUrl, cors: false, isRemote: true }
+                ];
+            }
+
+            if (avatarState.preferRemoteRaw) {
+                return [
+                    { url: rawUrl, cors: true, isRemote: true },
+                    { url: rawUrl, cors: false, isRemote: true }
+                ];
+            }
+
+            return [
+                { url: rel, cors: true, isRemote: false },
+                { url: rawUrl, cors: true, isRemote: true },
+                { url: rawUrl, cors: false, isRemote: true }
+            ];
+        }
+
+        function clearAutoTimers() {
+            if (autoAdvanceTimer) {
+                clearTimeout(autoAdvanceTimer);
+                autoAdvanceTimer = null;
+            }
+            if (autoStartAfterSlideTimer) {
+                clearTimeout(autoStartAfterSlideTimer);
+                autoStartAfterSlideTimer = null;
+            }
+        }
+
+        function syncModalAvatarLayer() {
+            const anyModalOpen = isDemoOpen || isXrInfoOpen || isHardwareInfoOpen;
+            document.body.classList.toggle('vr-modal-open', anyModalOpen);
+        }
+
+        function updateAvatarProgress(currentTime, duration) {
+            const ring = document.getElementById('avatar-progress-ring');
+            if (!ring) return;
+            const ratio = Number.isFinite(duration) && duration > 0 && Number.isFinite(currentTime)
+                ? Math.max(0, Math.min(1, currentTime / duration))
+                : 0;
+            const offset = AVATAR_RING_CIRCUMFERENCE * (1 - ratio);
+            ring.style.strokeDashoffset = offset.toFixed(2);
+        }
+
+        function isAvatarActivelyPlaying() {
+            if (avatarState.isFallbackMode) {
+                return !slideAudio.paused && !slideAudio.ended && loadedAudioSlideIndex === currentSlideIndex;
+            }
+            return Boolean(avatarState.video && !avatarState.video.paused && !avatarState.video.ended);
+        }
+
+        function updateAvatarControlsUI() {
+            const playBtn = document.getElementById('btn-avatar-play');
+            const muteBtn = document.getElementById('btn-avatar-mute');
+            const pillDot = document.getElementById('avatar-pill-dot');
+            const playing = isAvatarActivelyPlaying();
+
+            if (playBtn) {
+                playBtn.innerHTML = playing ? ICONS.pause : ICONS.play;
+                playBtn.classList.toggle('is-active', playing);
+            }
+            if (muteBtn) {
+                muteBtn.innerHTML = avatarState.isMuted ? ICONS.volOff : ICONS.volOn;
+                muteBtn.classList.toggle('is-muted', avatarState.isMuted);
+            }
+            if (pillDot) {
+                pillDot.classList.toggle('vr-live-dot', playing);
+                pillDot.classList.toggle('bg-emerald-400', playing);
+                pillDot.classList.toggle('bg-sky-400', !playing);
+            }
+        }
+
+        function updateAutoPresentButtonUI() {
+            const btn = document.getElementById('btn-auto-present');
+            const icon = document.getElementById('auto-present-icon');
+            const label = document.getElementById('auto-present-label');
+            if (!btn || !icon || !label) return;
+
+            btn.classList.toggle('is-active', isAutoPresenting);
+            if (isAutoPresenting) {
+                icon.innerHTML = ICONS.stop;
+                label.textContent = 'Зупинити';
+            } else {
+                icon.innerHTML = ICONS.play;
+                label.textContent = 'Автовиступ';
+            }
+        }
+
+        function setAvatarSpeakingState(speaking, forceCssWave = false) {
+            const widget = avatarState.widget;
+            if (!widget) return;
+
+            const useCss = forceCssWave || avatarState.isFallbackMode || avatarState.webAudioFailed || !avatarState.webAudioReady;
+            widget.classList.toggle('use-css-wave', useCss);
+            widget.classList.toggle('is-speaking', speaking);
+
+            if (speaking && !useCss && !avatarState.isCollapsed) {
+                startAvatarWaveLoop();
+            } else {
+                stopAvatarWaveLoop();
+            }
+        }
+
+        // Ініціалізуємо AudioContext ВИКЛЮЧНО після першого кліку користувача (з безпечним try/catch)
+        function ensureAvatarAudioAnalyser() {
+            if (avatarState.webAudioReady) {
+                if (avatarState.audioCtx && avatarState.audioCtx.state === 'suspended') {
+                    avatarState.audioCtx.resume().catch(() => {});
+                }
+                return true;
+            }
+            if (avatarState.webAudioFailed || avatarState.isFallbackMode || !avatarState.video) {
+                return false;
+            }
+            // Не підключаємо MediaElementSource до відео без CORS (інакше браузер заглушить звук!)
+            if (window.location.protocol === 'file:' || !avatarState.video.crossOrigin) {
+                avatarState.webAudioFailed = true;
+                return false;
+            }
+
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) {
+                    avatarState.webAudioFailed = true;
+                    return false;
+                }
+                if (!avatarState.audioCtx) {
+                    avatarState.audioCtx = new AudioCtx();
+                }
+                if (!avatarState.mediaSource) {
+                    avatarState.mediaSource = avatarState.audioCtx.createMediaElementSource(avatarState.video);
+                    avatarState.analyser = avatarState.audioCtx.createAnalyser();
+                    avatarState.analyser.fftSize = 128;
+                    avatarState.analyser.smoothingTimeConstant = 0.82;
+                    avatarState.freqData = new Uint8Array(avatarState.analyser.frequencyBinCount);
+                    avatarState.mediaSource.connect(avatarState.analyser);
+                    avatarState.analyser.connect(avatarState.audioCtx.destination);
+                }
+                if (avatarState.audioCtx.state === 'suspended') {
+                    avatarState.audioCtx.resume().catch(() => {});
+                }
+                avatarState.webAudioReady = true;
+                return true;
+            } catch (err) {
+                avatarState.webAudioFailed = true;
+                return false;
+            }
+        }
+
+        function resizeAvatarWaveCanvas() {
+            const canvas = avatarState.waveCanvas;
+            if (!canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const targetW = Math.round(rect.width * dpr);
+            const targetH = Math.round(rect.height * dpr);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+            const ctx = avatarState.waveCtx;
+            if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function stopAvatarWaveLoop() {
+            if (avatarState.waveRafId) {
+                cancelAnimationFrame(avatarState.waveRafId);
+                avatarState.waveRafId = null;
+            }
+            if (avatarState.waveCtx && avatarState.waveCanvas) {
+                const rect = avatarState.waveCanvas.getBoundingClientRect();
+                avatarState.waveCtx.clearRect(0, 0, rect.width || 300, rect.height || 300);
+            }
+        }
+
+        function startAvatarWaveLoop() {
+            if (avatarState.waveRafId || !avatarState.waveCanvas || !avatarState.waveCtx || !avatarState.analyser) return;
+            resizeAvatarWaveCanvas();
+            avatarState.silentFrames = 0;
+
+            const drawFrame = (now) => {
+                if (!isAvatarActivelyPlaying() || avatarState.isCollapsed || avatarState.webAudioFailed || avatarState.isFallbackMode) {
+                    stopAvatarWaveLoop();
+                    return;
+                }
+                avatarState.waveRafId = requestAnimationFrame(drawFrame);
+
+                const canvas = avatarState.waveCanvas;
+                const ctx = avatarState.waveCtx;
+                const rect = canvas.getBoundingClientRect();
+                const w = rect.width;
+                const h = rect.height;
+                if (!w || !h) return;
+
+                ctx.clearRect(0, 0, w, h);
+
+                avatarState.analyser.getByteFrequencyData(avatarState.freqData);
+                const bins = avatarState.freqData;
+
+                // Рахуємо середню енергію голосу
+                let sum = 0;
+                const voiceBins = Math.min(36, bins.length);
+                for (let i = 1; i < voiceBins; i++) sum += bins[i];
+                const avg = sum / Math.max(1, voiceBins - 1) / 255;
+
+                // Якщо браузер заблокував частотний аналіз (самі нулі під час гучного відео) — м'яко переходимо на CSS-хвилю
+                if (avg < 0.001 && !avatarState.isMuted && avatarState.video && avatarState.video.currentTime > 0.45) {
+                    avatarState.silentFrames++;
+                    if (avatarState.silentFrames > 35) {
+                        avatarState.webAudioFailed = true;
+                        setAvatarSpeakingState(true, true);
+                        return;
+                    }
+                } else {
+                    avatarState.silentFrames = 0;
+                }
+
+                const slide = SLIDES[currentSlideIndex];
+                const theme = (slide && SCENE_THEMES[slide.sceneType]) || SCENE_THEMES.pillars;
+                const accentRgb = theme.accentRgb;
+                const secRgb = theme.secRgb;
+
+                const cx = w / 2;
+                const cy = h / 2;
+                const orbRadius = Math.max(36, (w - 92) / 2);
+                const baseR = orbRadius + 5;
+                const maxRay = Math.min(36, (w / 2) - baseR - 5);
+
+                ctx.save();
+                // 1. Зовнішнє пульсуюче неонове кільце-аура (акуратне, без розмитої «грязі»)
+                const auraR = baseR + 5 + avg * 14;
+                const auraGrad = ctx.createRadialGradient(cx, cy, baseR - 2, cx, cy, auraR + 16);
+                auraGrad.addColorStop(0, `rgba(${accentRgb}, ${(0.30 + avg * 0.34).toFixed(3)})`);
+                auraGrad.addColorStop(0.55, `rgba(${secRgb}, ${(0.14 + avg * 0.22).toFixed(3)})`);
+                auraGrad.addColorStop(1, `rgba(${accentRgb}, 0)`);
+                ctx.fillStyle = auraGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, auraR + 16, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 2. 44 радіальні неонові промені-імпульси навколо кружечка (симетричні по колу)
+                const rayCount = 44;
+                const half = rayCount / 2;
+                const rotOffset = now * 0.00025;
+                const wavePts = [];
+
+                ctx.lineCap = 'round';
+                for (let i = 0; i < rayCount; i++) {
+                    const mirrorIdx = i < half ? i : rayCount - 1 - i;
+                    const binIdx = 1 + Math.floor((mirrorIdx / half) * (voiceBins - 2));
+                    const rawVal = (bins[binIdx] || 0) / 255;
+                    const smoothVal = Math.pow(rawVal, 1.1);
+                    const len = 4.5 + smoothVal * maxRay;
+                    const angle = (i / rayCount) * Math.PI * 2 - Math.PI / 2 + rotOffset;
+
+                    const x1 = cx + Math.cos(angle) * baseR;
+                    const y1 = cy + Math.sin(angle) * baseR;
+                    const x2 = cx + Math.cos(angle) * (baseR + len);
+                    const y2 = cy + Math.sin(angle) * (baseR + len);
+                    wavePts.push({ x: x2, y: y2 });
+
+                    const rayGrad = ctx.createLinearGradient(x1, y1, x2, y2);
+                    rayGrad.addColorStop(0, `rgba(${accentRgb}, ${(0.48 + smoothVal * 0.48).toFixed(3)})`);
+                    rayGrad.addColorStop(1, `rgba(${secRgb}, ${(0.24 + smoothVal * 0.74).toFixed(3)})`);
+
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.strokeStyle = rayGrad;
+                    ctx.lineWidth = 2.3 + smoothVal * 1.5;
+                    ctx.stroke();
+                }
+
+                // 3. Чіткий неоновий хвильовий контур по вершинах променів
+                if (wavePts.length > 2) {
+                    ctx.beginPath();
+                    ctx.moveTo(wavePts[0].x, wavePts[0].y);
+                    for (let i = 1; i < wavePts.length; i++) {
+                        ctx.lineTo(wavePts[i].x, wavePts[i].y);
+                    }
+                    ctx.closePath();
+                    ctx.strokeStyle = `rgba(${accentRgb}, ${(0.28 + avg * 0.42).toFixed(3)})`;
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            };
+
+            avatarState.waveRafId = requestAnimationFrame(drawFrame);
+        }
+
+        function preloadNextSlideVideo(nextIndex) {
+            const pre = avatarState.preloader;
+            if (!pre || nextIndex < 0 || nextIndex >= SLIDES.length) return;
+            const rel = getSlideVideoRelativePath(nextIndex);
+            if (!rel) return;
+
+            const nextUrl = (avatarState.preferRemoteRaw && !rel.startsWith('http'))
+                ? `${GITHUB_RAW_BASE}${rel}`
+                : rel;
+
+            if (pre.dataset.preloadedUrl === nextUrl) return;
+            pre.dataset.preloadedUrl = nextUrl;
+            if (window.location.protocol !== 'file:') {
+                pre.crossOrigin = 'anonymous';
+            } else {
+                pre.removeAttribute('crossorigin');
+            }
+            pre.src = nextUrl;
+            pre.load();
+        }
+
+        function activateAvatarMp3Fallback(index, shouldPlay) {
+            avatarState.isFallbackMode = true;
+            if (avatarState.widget) {
+                avatarState.widget.classList.add('is-fallback');
+            }
+            if (avatarState.video) {
+                avatarState.video.pause();
+            }
+            slideAudio.muted = avatarState.isMuted;
+
+            const audioUrl = getSlideAudioUrl(index);
+            if (!audioUrl) {
+                updateAvatarProgress(0, 1);
+                setAvatarSpeakingState(false, true);
+                updateAvatarControlsUI();
+                if (isAutoPresenting) handleAutoPresentTrackEnded();
+                return;
+            }
+
+            if (loadedAudioSlideIndex !== index || !slideAudio.src) {
+                loadedAudioSlideIndex = index;
+                slideAudio.src = audioUrl;
+                slideAudio.load();
+            }
+
+            if (shouldPlay) {
+                slideAudio.currentTime = 0;
+                slideAudio.play().then(() => {
+                    setAvatarSpeakingState(true, true);
+                    updateAvatarControlsUI();
+                }).catch(() => {
+                    setAvatarSpeakingState(false, true);
+                    updateAvatarControlsUI();
+                    showToast('Натисніть Play на аватарі, щоб дозволити відтворення звуку');
+                });
+            } else {
+                setAvatarSpeakingState(false, true);
+                updateAvatarControlsUI();
+            }
+        }
+
+        function applyCurrentVideoCandidate(seq) {
+            if (seq !== avatarState.loadSeq || !avatarState.video) return;
+            const candidate = avatarState.candidates[avatarState.candidateIdx];
+            if (!candidate) {
+                activateAvatarMp3Fallback(avatarState.slideIndex, avatarState.wantAutoPlay);
+                return;
+            }
+
+            const video = avatarState.video;
+            if (candidate.cors) {
+                video.crossOrigin = 'anonymous';
+            } else {
+                video.removeAttribute('crossorigin');
+                avatarState.webAudioFailed = true;
+            }
+
+            video.muted = avatarState.isMuted;
+            video.src = candidate.url;
+            video.load();
+
+            if (avatarState.wantAutoPlay) {
+                attemptPlayAvatarVideo(seq);
+            }
+        }
+
+        function attemptPlayAvatarVideo(seq) {
+            if (seq !== avatarState.loadSeq || !avatarState.video) return;
+            stopSlideAudio(); // Гарантуємо вимкнення MP3 перед стартом MP4
+            ensureAvatarAudioAnalyser();
+
+            const playPromise = avatarState.video.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.then(() => {
+                    if (seq !== avatarState.loadSeq) {
+                        avatarState.video.pause();
+                        return;
+                    }
+                    setAvatarSpeakingState(true);
+                    updateAvatarControlsUI();
+                    preloadNextSlideVideo(avatarState.slideIndex + 1);
+                }).catch((err) => {
+                    if (seq !== avatarState.loadSeq) return;
+                    // AbortError виникає при швидкому перемиканні слайдів — не вважаємо помилкою
+                    if (err && err.name === 'AbortError') return;
+                    if (err && err.name === 'NotAllowedError') {
+                        showToast('Натисніть на кружечок спікера, щоб дозволити відтворення зі звуком');
+                        if (isAutoPresenting) stopAutoPresentation({ silent: true });
+                    }
+                    setAvatarSpeakingState(false);
+                    updateAvatarControlsUI();
+                });
+            }
+        }
+
+        function loadSlideVideo(index, shouldAutoPlay = false) {
+            if (!avatarState.video) return;
+            avatarState.loadSeq++;
+            const seq = avatarState.loadSeq;
+
+            avatarState.slideIndex = index;
+            avatarState.isFallbackMode = false;
+            avatarState.wantAutoPlay = Boolean(shouldAutoPlay);
+            avatarState.candidates = buildVideoCandidates(index);
+            avatarState.candidateIdx = 0;
+
+            if (avatarState.widget) {
+                avatarState.widget.classList.remove('is-fallback');
+            }
+
+            try {
+                avatarState.video.pause();
+                avatarState.video.currentTime = 0;
+            } catch (err) {
+                // Ігноруємо скидання до завантаження метаданих
+            }
+            updateAvatarProgress(0, 1);
+            setAvatarSpeakingState(false);
+            updateAvatarControlsUI();
+
+            if (!avatarState.candidates.length) {
+                activateAvatarMp3Fallback(index, shouldAutoPlay);
+                return;
+            }
+
+            applyCurrentVideoCandidate(seq);
+        }
+
+        function pauseAvatarForManualAudio() {
+            clearAutoTimers();
+            if (isAutoPresenting) {
+                isAutoPresenting = false;
+                updateAutoPresentButtonUI();
+            }
+            if (avatarState.video && !avatarState.video.paused) {
+                avatarState.video.pause();
+            }
+            setAvatarSpeakingState(false);
+            updateAvatarControlsUI();
+        }
+
+        function toggleAvatarPlay() {
+            ensureAvatarAudioAnalyser();
+
+            if (avatarState.isFallbackMode) {
+                if (slideAudio.paused || slideAudio.ended) {
+                    slideAudio.muted = avatarState.isMuted;
+                    slideAudio.play().catch(() => {
+                        showToast('Не вдалося відтворити аудіо спікера');
+                    });
+                } else {
+                    slideAudio.pause();
+                }
+                return;
+            }
+
+            if (!avatarState.video) return;
+            if (avatarState.video.paused || avatarState.video.ended) {
+                if (avatarState.video.ended) {
+                    avatarState.video.currentTime = 0;
+                }
+                avatarState.wantAutoPlay = true;
+                attemptPlayAvatarVideo(avatarState.loadSeq);
+            } else {
+                avatarState.wantAutoPlay = false;
+                avatarState.video.pause();
+                clearAutoTimers();
+                if (isAutoPresenting) {
+                    isAutoPresenting = false;
+                    updateAutoPresentButtonUI();
+                }
+            }
+            updateAvatarControlsUI();
+        }
+
+        function toggleAvatarMute() {
+            avatarState.isMuted = !avatarState.isMuted;
+            if (avatarState.video) {
+                avatarState.video.muted = avatarState.isMuted;
+            }
+            if (avatarState.isFallbackMode) {
+                slideAudio.muted = avatarState.isMuted;
+            }
+            updateAvatarControlsUI();
+            showToast(avatarState.isMuted ? 'Звук аватара вимкнено' : 'Звук аватара увімкнено');
+        }
+
+        function toggleAvatarCollapsed() {
+            avatarState.isCollapsed = !avatarState.isCollapsed;
+            document.body.classList.toggle('avatar-collapsed', avatarState.isCollapsed);
+            if (avatarState.isCollapsed) {
+                stopAvatarWaveLoop();
+            } else if (isAvatarActivelyPlaying()) {
+                setAvatarSpeakingState(true);
+            }
+        }
+
+        function handleAutoPresentTrackEnded() {
+            if (!isAutoPresenting) return;
+            clearAutoTimers();
+
+            if (currentSlideIndex < SLIDES.length - 1) {
+                const expectedIndex = currentSlideIndex + 1;
+                // Коротке дихання перед переходом (~260 мс) + анімація 3D-сфери (540 мс) -> старт наступного відео (~0.85–0.9 с)
+                autoAdvanceTimer = setTimeout(() => {
+                    if (!isAutoPresenting || isDemoOpen || isXrInfoOpen || isHardwareInfoOpen) return;
+                    if (currentSlideIndex !== expectedIndex - 1) return;
+                    currentSlideIndex = expectedIndex;
+                    renderSlide(currentSlideIndex, 1, { fromAutoPresent: true });
+                }, 260);
+            } else {
+                stopAutoPresentation({ completed: true });
+            }
+        }
+
+        function startAutoPresentation() {
+            clearAutoTimers();
+            stopSlideAudio();
+            ensureAvatarAudioAnalyser();
+
+            isAutoPresenting = true;
+            updateAutoPresentButtonUI();
+
+            const shouldRestartFromFirst = autoPresentCompleted
+                || (currentSlideIndex === SLIDES.length - 1 && avatarState.video && avatarState.video.ended);
+            autoPresentCompleted = false;
+
+            if (shouldRestartFromFirst) {
+                currentSlideIndex = 0;
+                renderSlide(0, 0, { fromAutoPresent: true });
+                return;
+            }
+
+            if (avatarState.isFallbackMode) {
+                activateAvatarMp3Fallback(currentSlideIndex, true);
+            } else {
+                if (avatarState.video && avatarState.video.ended) {
+                    avatarState.video.currentTime = 0;
+                }
+                avatarState.wantAutoPlay = true;
+                attemptPlayAvatarVideo(avatarState.loadSeq);
+                preloadNextSlideVideo(currentSlideIndex + 1);
+            }
+            showToast('Режим «Автовиступ» запущено');
+        }
+
+        function stopAutoPresentation(options = {}) {
+            clearAutoTimers();
+            isAutoPresenting = false;
+            avatarState.wantAutoPlay = false;
+
+            if (options.completed) {
+                autoPresentCompleted = true;
+            }
+
+            if (avatarState.video && !avatarState.video.paused) {
+                avatarState.video.pause();
+            }
+            if (avatarState.isFallbackMode) {
+                pauseSlideAudio();
+            }
+
+            setAvatarSpeakingState(false);
+            updateAvatarControlsUI();
+            updateAutoPresentButtonUI();
+
+            if (options.completed) {
+                showToast('Автовиступ завершено (усі 11 слайдів)');
+            } else if (!options.silent) {
+                showToast('Режим «Автовиступ» зупинено');
+            }
+        }
+
+        function toggleAutoPresentation() {
+            if (isAutoPresenting) {
+                stopAutoPresentation();
+            } else {
+                startAutoPresentation();
+            }
+        }
+
+        function initAvatarController() {
+            avatarState.widget = document.getElementById('vr-avatar-widget');
+            avatarState.video = document.getElementById('avatar-video');
+            avatarState.preloader = document.getElementById('avatar-preloader');
+            avatarState.waveCanvas = document.getElementById('avatar-wave-canvas');
+            if (avatarState.waveCanvas) {
+                avatarState.waveCtx = avatarState.waveCanvas.getContext('2d');
+            }
+
+            const video = avatarState.video;
+            if (!video) return;
+
+            video.addEventListener('playing', () => {
+                stopSlideAudio(); // Подвійна гарантія: жодного MP3 під час відео
+                const currentCandidate = avatarState.candidates[avatarState.candidateIdx];
+                if (currentCandidate && currentCandidate.isRemote) {
+                    avatarState.preferRemoteRaw = true;
+                }
+                setAvatarSpeakingState(true);
+                updateAvatarControlsUI();
+                preloadNextSlideVideo(avatarState.slideIndex + 1);
+            });
+
+            video.addEventListener('pause', () => {
+                setAvatarSpeakingState(false);
+                updateAvatarControlsUI();
+            });
+
+            video.addEventListener('timeupdate', () => {
+                if (!avatarState.isFallbackMode) {
+                    updateAvatarProgress(video.currentTime, video.duration);
+                }
+            });
+
+            video.addEventListener('loadedmetadata', () => {
+                const currentCandidate = avatarState.candidates[avatarState.candidateIdx];
+                if (currentCandidate && currentCandidate.isRemote) {
+                    avatarState.preferRemoteRaw = true;
+                }
+                if (!avatarState.isFallbackMode) {
+                    updateAvatarProgress(video.currentTime, video.duration);
+                }
+            });
+
+            video.addEventListener('ended', () => {
+                updateAvatarProgress(1, 1);
+                setAvatarSpeakingState(false);
+                updateAvatarControlsUI();
+                if (isAutoPresenting) {
+                    handleAutoPresentTrackEnded();
+                }
+            });
+
+            video.addEventListener('error', () => {
+                const seq = avatarState.loadSeq;
+                if (avatarState.slideIndex < 0) return;
+                avatarState.candidateIdx++;
+                if (avatarState.candidateIdx < avatarState.candidates.length) {
+                    applyCurrentVideoCandidate(seq);
+                } else {
+                    activateAvatarMp3Fallback(avatarState.slideIndex, avatarState.wantAutoPlay);
+                }
+            });
+
+            window.addEventListener('resize', resizeAvatarWaveCanvas);
+            resizeAvatarWaveCanvas();
+            updateAvatarControlsUI();
+            updateAutoPresentButtonUI();
+        }
 
         /* =========================================================================
          * 3.2 СПОВІЩЕННЯ, ТАЙМЕР ВИСТУПУ, РАМКА VR, ПОВНИЙ ЕКРАН ТА ІНДИКАТОРИ
@@ -2103,6 +3356,10 @@
             root.style.setProperty('--vr-accent-rgb', theme.accentRgb);
             root.style.setProperty('--vr-secondary', theme.secCss);
             root.style.setProperty('--vr-secondary-rgb', theme.secRgb);
+            const gradStop1 = document.getElementById('avatar-grad-stop-1');
+            const gradStop2 = document.getElementById('avatar-grad-stop-2');
+            if (gradStop1) gradStop1.setAttribute('stop-color', theme.accentCss);
+            if (gradStop2) gradStop2.setAttribute('stop-color', theme.secCss);
             if (typeof THREE !== 'undefined' && targetAccentColor && targetSecondaryColor) {
                 targetAccentColor.setHex(theme.accentHex);
                 targetSecondaryColor.setHex(theme.secHex);
@@ -2154,13 +3411,20 @@
             }
         }
 
-        function renderSlide(index, direction = 0) {
+        function renderSlide(index, direction = 0, options = {}) {
             const card = document.getElementById('slide-card');
             const slide = SLIDES[index];
             if (!slide || !card) return;
 
+            // Скасовуємо будь-які попередні таймери автовиступу, щоб уникнути race conditions
+            clearAutoTimers();
+
             // Автоматично зупиняємо та скидаємо аудіо попереднього слайда
             stopSlideAudio();
+
+            // Скидаємо та підвантажуємо відео-аватар нового слайда (без подвійного звуку)
+            const shouldAutoPlayAvatar = isAutoPresenting || Boolean(options.fromAutoPresent);
+            loadSlideVideo(index, direction === 0 && shouldAutoPlayAvatar);
 
             // Обертаємо 3D-сферу VR-простору відповідно до номера слайда
             targetSphereYaw = -(index * ((Math.PI * 2) / SLIDES.length));
@@ -2200,7 +3464,8 @@
                 updateGhostPanels(index);
                 highlightActiveSphereSlot(index);
                 set3DSceneObject(slide.sceneType);
-                prepareSlideAudio(index, autoPlayAudio && direction !== 0);
+                // Якщо активний «Автовиступ», MP3 не запускається — озвучку веде відео-аватар
+                prepareSlideAudio(index, autoPlayAudio && !isAutoPresenting && direction !== 0);
             };
 
             if (direction !== 0) {
@@ -2220,6 +3485,18 @@
                     card.classList.remove(enterClass);
                     setTimeout(() => {
                         isSlideAnimating = false;
+                        // Після завершення 3D-анімації переходу запускаємо відео, якщо «Автовиступ» активний
+                        if (shouldAutoPlayAvatar && isAutoPresenting && currentSlideIndex === index) {
+                            autoStartAfterSlideTimer = setTimeout(() => {
+                                if (!isAutoPresenting || currentSlideIndex !== index || isDemoOpen) return;
+                                if (avatarState.isFallbackMode) {
+                                    activateAvatarMp3Fallback(index, true);
+                                } else {
+                                    avatarState.wantAutoPlay = true;
+                                    attemptPlayAvatarVideo(avatarState.loadSeq);
+                                }
+                            }, 120);
+                        }
                     }, 320);
                 }, 220);
             } else {
@@ -2230,6 +3507,8 @@
         function nextSlide() {
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
             if (currentSlideIndex < SLIDES.length - 1) {
+                clearAutoTimers();
+                autoPresentCompleted = false;
                 currentSlideIndex++;
                 renderSlide(currentSlideIndex, 1);
             }
@@ -2238,6 +3517,8 @@
         function prevSlide() {
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating) return;
             if (currentSlideIndex > 0) {
+                clearAutoTimers();
+                autoPresentCompleted = false;
                 currentSlideIndex--;
                 renderSlide(currentSlideIndex, -1);
             }
@@ -2246,6 +3527,8 @@
         function goToSlide(index) {
             if (isDemoOpen || isXrInfoOpen || isHardwareInfoOpen || isSlideAnimating || index === currentSlideIndex) return;
             if (index >= 0 && index < SLIDES.length) {
+                clearAutoTimers();
+                autoPresentCompleted = false;
                 const dir = index > currentSlideIndex ? 1 : -1;
                 currentSlideIndex = index;
                 renderSlide(currentSlideIndex, dir);
@@ -2260,6 +3543,7 @@
             if (!info) return;
 
             isXrInfoOpen = true;
+            syncModalAvatarLayer();
             document.getElementById('xr-modal-code').textContent = info.code;
             document.getElementById('xr-modal-en').textContent = info.en;
             document.getElementById('xr-modal-title').textContent = info.title;
@@ -2285,25 +3569,33 @@
         function closeXrInfoModal() {
             isXrInfoOpen = false;
             document.getElementById('xr-info-modal').classList.remove('is-open');
+            syncModalAvatarLayer();
         }
 
         function openHardwareInfoModal() {
             isHardwareInfoOpen = true;
+            syncModalAvatarLayer();
             document.getElementById('hardware-info-modal').classList.add('is-open');
         }
 
         function closeHardwareInfoModal() {
             isHardwareInfoOpen = false;
             document.getElementById('hardware-info-modal').classList.remove('is-open');
+            syncModalAvatarLayer();
         }
 
         function openDemoModal(key, title) {
             if (isXrInfoOpen) closeXrInfoModal();
             if (isHardwareInfoOpen) closeHardwareInfoModal();
             pauseSlideAudio();
+            if (avatarState.video && !avatarState.video.paused) {
+                avatarState.video.pause();
+            }
+            clearAutoTimers();
             currentDemoKey = key;
             isDemoOpen = true;
             syncVrRayVisibility();
+            syncModalAvatarLayer();
 
             const modal = document.getElementById('vr-demo-modal');
             const iframe = document.getElementById('demo-iframe');
@@ -2355,6 +3647,7 @@
         function closeDemoModal() {
             isDemoOpen = false;
             syncVrRayVisibility();
+            syncModalAvatarLayer();
             const modal = document.getElementById('vr-demo-modal');
             const iframe = document.getElementById('demo-iframe');
             modal.classList.remove('is-open');
@@ -3194,6 +4487,7 @@
             initThreeScene();
             bindInteractions();
             initVrRayPointer();
+            initAvatarController();
             updateTimerDisplay();
             renderSlide(0, 0);
             animateVR();
